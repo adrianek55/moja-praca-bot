@@ -1,158 +1,215 @@
 import os
 import re
+import time
+import urllib.request
+import json
 from playwright.sync_api import sync_playwright
-from supabase import create_client
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
+SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SUPABASE_KEY = os.environ["SUPABASE_KEY"]
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-def zapisz_oferty(lista_ofert):
+ZAKAZANE = [
+    "usługi", "uslugi", "wykończeni", "remonty", "remontowo", "malowanie", "układanie", "płytek",
+    "kupię", "kupie", "sprzedam", "wynajm", "oddam", "zamieni", "korepetycj", "wypożycz",
+    "pole ", "pola ", "działk", "dzialk", "mieszkani", "kawalerka", "dom ", "domy", "garaż", "lokal ",
+    "samochod", "auto ", "opel", "audi", "bmw", "vw", "ford", "toyota", "nissan", "peugeot", "opony", "felgi",
+    "buty", "szezlong", "fotel", "meble", "rower", "telefon", "mikołaj", "kurtk", "słoik",
+    "piła", "elektronarzędzi", "materiały", "narzędzia"
+]
+
+SLOWA_PRACY = [
+    "praca", "pracownik", "pracownic", "zatrudni", "kierowc", "operator", "maszynist",
+    "spawacz", "spawani", "mechanik", "elektromechanik", "elektryk", "ślusarz", "slusarz",
+    "kucharz", "kuchni", "sushi", "pizz", "piekarz", "cukiernik", "masarz", "rzeźnik",
+    "sprzedawc", "kasjer", "ekspedient", "handlow", "księgow", "ksiegow", "kadrow",
+    "magazynier", "magazyn", "kontroler", "specjalist", "monter", "montaż", "serwisant",
+    "inżynier", "inzynier", "analityk", "barman", "kelner", "niania", "fryzjer", "barber",
+    "kosmetycz", "asystent", "kierownik", "menedżer", "manager", "sekretark", "biurow",
+    "laborant", "konserwator", "stolarz", "cieśla", "ciesla", "doradca", "sortowacz",
+    "brukarz", "murarz", "dekarz", "hydraulik", "tynkarz", "malarz", "zbrojarz",
+    "pomocnik", "sprzątan", "sprzatan", "ochron", "kurier", "dostawc", "zaopatrzeni",
+    "szukam pracy", "dam pracę", "dam prace", "etat", "umowa", "produkcj",
+    "hurtowni", "sklepie", "ciągnika", "koparki", "autobusu", "kat.", "pielęgniar", "opiekun",
+    "recepcjonist", "fizjoterapeut", "farmaceut", "lekarz", "nauczyciel", "wychowawc",
+    "informatyk", "programist", "grafik", "logisty", "spedytor", "tokarz", "frezer", "lakiernik", "blacharz"
+]
+
+def czy_czysta_oferta(tytul: str) -> bool:
+    t = tytul.lower().strip()
+    if len(t) < 6:
+        return False
+    if any(z in t for z in ZAKAZANE):
+        return False
+    return any(s in t for s in SLOWA_PRACY)
+
+def zapisz_oferty(lista):
     nowe = 0
-    for oferta in lista_ofert:
-        if not oferta.get("tytul") or not oferta.get("link"):
-            continue
-        try:
-            res = supabase.table("oferty").upsert(
-                oferta, on_conflict="link", ignore_duplicates=True
-            ).execute()
-            if res.data:
-                nowe += 1
-        except Exception as e:
-            print(f"Błąd zapisu {oferta.get('link')}: {e}")
-    print(f"Zapisano {nowe} nowych ofert.")
+    headers = {
+        "apikey": SUPABASE_KEY,
+        "Content-Type": "application/json",
+        "Prefer": "resolution=ignore-duplicates,return=representation"
+    }
+    if SUPABASE_KEY.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {SUPABASE_KEY}"
 
-def pobierz_wszystko():
-    wszystkie = []
+    for o in lista:
+        try:
+            req = urllib.request.Request(
+                f"{SUPABASE_URL}/rest/v1/oferty?on_conflict=link",
+                data=json.dumps(o).encode("utf-8"),
+                headers=headers,
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                if isinstance(body, list) and len(body) > 0:
+                    nowe += 1
+        except Exception:
+            pass
+    print(f"Zapisano nowych ofert: {nowe} (z {len(lista)} znalezionych)")
+
+def main():
+    oferty = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            locale="pl-PL"
         )
         page = context.new_page()
 
         # 1. OLX Podkarpackie
         try:
-            print("Skanuję OLX...")
-            page.goto("https://olx.pl", timeout=45000)
+            page.goto("https://olx.pl", timeout=30000)
             page.wait_for_timeout(3000)
-            karty = page.locator('[data-cy="l-card"]').all()
-            for k in karty[:25]:
-                try:
-                    tytul = k.locator('h4').inner_text().strip()
-                    href = k.locator('a').first.get_attribute('href')
-                    link = href if href.startswith('http') else f"https://olx.pl{href}"
-                    tekst = k.inner_text()
-                    cena_match = re.search(r'(\d[\d\s,.]*zł[^\n]*)', tekst)
-                    cena = cena_match.group(1).strip() if cena_match else "Brak widełek"
-                    wszystkie.append({
-                        "tytul": tytul, "firma": "", "lokalizacja": "Podkarpackie",
-                        "wynagrodzenie": cena, "zrodlo": "OLX", "link": link.split('#')[0]
+            for a in page.query_selector_all('a[href*="/oferta/"]'):
+                href = a.get_attribute("href") or ""
+                tytul = (a.inner_text() or "").split("\n")[0].strip()
+                if czy_czysta_oferta(tytul):
+                    link = href if href.startswith("http") else f"https://olx.pl{href}"
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Podkarpackie",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "OLX",
+                        "link": link.split("?")[0]
                     })
-                except: pass
-        except Exception as e: print("Błąd OLX:", e)
+        except Exception as e:
+            print("OLX błąd:", e)
 
         # 2. Pracuj.pl Sanok +20km
         try:
-            print("Skanuję Pracuj.pl...")
-            page.goto("https://pracuj.pl", timeout=45000)
+            page.goto("https://pracuj.pl", timeout=30000)
             page.wait_for_timeout(3000)
-            oferty = page.locator('[data-test="default-offer"]').all()
-            for o in oferty[:25]:
-                try:
-                    tytul = o.locator('[data-test="offer-title"]').inner_text().strip()
-                    link = o.locator('[data-test="link-offer"]').first.get_attribute('href')
-                    firma = o.locator('[data-test="text-company-name"]').inner_text().strip()
-                    lok = o.locator('[data-test="text-region"]').inner_text().strip()
-                    try: cena = o.locator('[data-test="offer-salary"]').inner_text().strip()
-                    except: cena = "Brak widełek"
-                    wszystkie.append({
-                        "tytul": tytul, "firma": firma, "lokalizacja": lok,
-                        "wynagrodzenie": cena, "zrodlo": "Pracuj.pl", "link": link.split('?')[0]
+            for a in page.query_selector_all('a[href*=",oferta,"]'):
+                href = a.get_attribute("href") or ""
+                tytul = (a.inner_text() or "").split("\n")[0].strip()
+                if len(tytul) > 5:
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Sanok (+20 km)",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Pracuj.pl",
+                        "link": href.split("?")[0]
                     })
-                except: pass
-        except Exception as e: print("Błąd Pracuj.pl:", e)
+        except Exception as e:
+            print("Pracuj.pl błąd:", e)
 
-        # 3 & 4. eSanok.pl oraz Sanok24.pl
-        for nazwa, url in [("eSanok.pl", "https://esanok.pl"), ("Sanok24.pl", "https://sanok24.pl")]:
-            try:
-                print(f"Skanuję {nazwa}...")
-                page.goto(url, timeout=45000)
-                page.wait_for_timeout(2000)
-                linki = page.locator('a[href*="/ogloszenie/"], a[href*="/ogloszenia/"]').all()
-                for a in linki:
-                    try:
-                        href = a.get_attribute('href')
-                        tytul = a.inner_text().strip()
-                        if len(tytul) > 5 and href and ("ogloszenie" in href or re.search(r'/\d+', href)):
-                            full_link = href if href.startswith('http') else f"https://{nazwa.lower()}{href}"
-                            wszystkie.append({
-                                "tytul": tytul.split('\n')[0], "firma": "", "lokalizacja": "Sanok i okolice",
-                                "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": nazwa, "link": full_link
-                            })
-                    except: pass
-            except Exception as e: print(f"Błąd {nazwa}:", e)
-
-        # 5. Praca.pl Podkarpackie
+        # 3. Praca.pl Podkarpackie
         try:
-            print("Skanuję Praca.pl...")
-            page.goto("https://praca.pl", timeout=45000)
+            page.goto("https://praca.pl", timeout=30000)
             page.wait_for_timeout(3000)
-            oferty = page.locator('.listing__item').all()
-            for o in oferty[:25]:
-                try:
-                    a = o.locator('a.listing__title').first
-                    tytul = a.inner_text().strip()
-                    href = a.get_attribute('href')
-                    link = href if href.startswith('http') else f"https://praca.pl{href}"
-                    wszystkie.append({
-                        "tytul": tytul, "firma": "", "lokalizacja": "Podkarpackie",
-                        "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": "Praca.pl", "link": link
+            for a in page.query_selector_all('a[href*="_"]'):
+                href = a.get_attribute("href") or ""
+                tytul = (a.inner_text() or "").split("\n")[0].strip()
+                if re.search(r"_\d+\.html$", href) and len(tytul) > 5:
+                    link = href if href.startswith("http") else f"https://praca.pl{href}"
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Podkarpackie",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Praca.pl",
+                        "link": link.split("?")[0]
                     })
-                except: pass
-        except Exception as e: print("Błąd Praca.pl:", e)
+        except Exception as e:
+            print("Praca.pl błąd:", e)
 
-        # 6. Jobsora Podkarpackie
+        # 4. PUP Sanok (Centralna Baza Ofert Pracy - Sanok)
         try:
-            print("Skanuję Jobsora...")
-            page.goto("https://jobsora.com", timeout=45000)
-            page.wait_for_timeout(3000)
-            oferty = page.locator('article').all()
-            for o in oferty[:20]:
-                try:
-                    a = o.locator('h2 a').first
-                    tytul = a.inner_text().strip()
-                    link = a.get_attribute('href')
-                    wszystkie.append({
-                        "tytul": tytul, "firma": "", "lokalizacja": "Podkarpackie",
-                        "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": "Jobsora", "link": link
+            page.goto("https://praca.gov.pl", timeout=30000)
+            page.wait_for_timeout(5000)
+            for a in page.query_selector_all('a[href*="szczegolyOferty"]'):
+                href = a.get_attribute("href") or ""
+                tytul = (a.inner_text() or "").split("\n")[0].strip()
+                if len(tytul) > 4:
+                    link = href if href.startswith("http") else f"https://praca.gov.pl{href}"
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "Urząd Pracy",
+                        "lokalizacja": "Sanok (+30 km)",
+                        "wynagrodzenie": "Wg oferty PUP",
+                        "zrodlo": "PUP Sanok",
+                        "link": link
                     })
-                except: pass
-        except Exception as e: print("Błąd Jobsora:", e)
+        except Exception as e:
+            print("PUP Sanok błąd:", e)
 
-        # 7 & 8. Indeed i Jooble
+        # 5. Krosno24.pl (Anonse -> Praca)
+        try:
+            page.goto("https://krosno24.pl", timeout=30000)
+            page.wait_for_timeout(3000)
+            kat = page.query_selector('a[href*="praca"]')
+            if kat:
+                kat_href = kat.get_attribute("href") or ""
+                kat_url = kat_href if kat_href.startswith("http") else f"https://krosno24.pl{kat_href}"
+                page.goto(kat_url, timeout=30000)
+                page.wait_for_timeout(3000)
+                for a in page.query_selector_all('a[href*="anonse/"]'):
+                    href = a.get_attribute("href") or ""
+                    tytul = (a.inner_text() or "").split("\n")[0].strip()
+                    if re.search(r"\d{4,}", href) and czy_czysta_oferta(tytul):
+                        link = href if href.startswith("http") else f"https://krosno24.pl{href}"
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Krosno / okolice",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Krosno24.pl",
+                            "link": link.split("?")[0]
+                        })
+        except Exception as e:
+            print("Krosno24 błąd:", e)
+
+        # 6. Indeed oraz Jooble (Sanok)
         for nazwa, url in [
             ("Indeed", "https://indeed.com"),
             ("Jooble", "https://jooble.org")
         ]:
             try:
-                print(f"Skanuję {nazwa}...")
                 page.goto(url, timeout=30000)
                 page.wait_for_timeout(3000)
-                for a in page.locator('a').all()[:60]:
-                    href = a.get_attribute('href') or ""
-                    txt = a.inner_text().strip()
-                    if len(txt) > 10 and ("/rc/clk" in href or "viewjob" in href or "/desc/" in href):
-                        full = href if href.startswith('http') else (f"https://indeed.com{href}" if nazwa=="Indeed" else f"https://jooble.org{href}")
-                        wszystkie.append({
-                            "tytul": txt.split('\n')[0], "firma": "", "lokalizacja": "Sanok / Podkarpackie",
-                            "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": nazwa, "link": full
+                for a in page.query_selector_all("a[href]"):
+                    href = a.get_attribute("href") or ""
+                    tytul = (a.inner_text() or "").split("\n")[0].strip()
+                    if len(tytul) > 8 and czy_czysta_oferta(tytul) and ("clk" in href or "desc" in href or "jdp" in href):
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Sanok / okolice",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": nazwa,
+                            "link": href if href.startswith("http") else f"https://{nazwa.lower()}.com{href}"
                         })
-            except Exception as e: print(f"Blokada lub błąd {nazwa}:", e)
+            except Exception as e:
+                print(f"{nazwa} błąd:", e)
 
         browser.close()
-    print(f"Łącznie znaleziono kandydatów: {len(wszystkie)}")
-    zapisz_oferty(wszystkie)
+
+    unikalne = list({o["link"]: o for o in oferty}.values())
+    zapisz_oferty(unikalne)
 
 if __name__ == "__main__":
-    pobierz_wszystko()
+    main()
