@@ -62,8 +62,7 @@
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/oferty?select=*&order=dodano.desc&limit=150`, {
           headers: {
-            "apikey": SUPABASE_ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+            "apikey": SUPABASE_ANON_KEY
           }
         });
         if (!res.ok) throw new Error();
