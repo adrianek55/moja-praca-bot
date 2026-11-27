@@ -1,58 +1,6 @@
-<!DOCTYPE html>
-<html lang="pl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Moje Oferty Pracy</title>
-  <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#2563eb" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; background: #f1f5f9; color: #0f172a; padding-bottom: 30px; }
-    header { background: #2563eb; color: white; padding: 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
-    header h1 { margin: 0 0 10px 0; font-size: 20px; display: flex; justify-content: space-between; align-items: center; }
-    .refresh-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 6px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; }
-    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
-    input, select { padding: 10px; border-radius: 8px; border: none; font-size: 14px; flex: 1; min-width: 140px; }
-    .container { padding: 12px; max-width: 700px; margin: 0 auto; }
-    .card { background: white; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); display: block; text-decoration: none; color: inherit; border-left: 4px solid #2563eb; }
-    .badge { display: inline-block; background: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; margin-bottom: 6px; }
-    .title { font-size: 16px; font-weight: 700; margin: 4px 0; color: #0f172a; }
-    .meta { font-size: 13px; color: #475569; margin: 4px 0; }
-    .salary { font-size: 14px; font-weight: 600; color: #059669; margin-top: 6px; }
-    .empty { text-align: center; padding: 40px 20px; color: #64748b; }
-  </style>
-</head>
-<body>
-  <header>
-    <h1>
-      <span>Oferty Pracy</span>
-      <button class="refresh-btn" onclick="pobierzOferty()">Odśwież</button>
-    </h1>
-    <div class="controls">
-      <input type="text" id="szukaj" placeholder="Szukaj stanowiska, miasta..." oninput="filtruj()" />
-      <select id="zrodlo" onchange="filtruj()">
-        <option value="WSZYSTKIE">Wszystkie strony</option>
-        <option value="OLX">OLX</option>
-        <option value="Pracuj.pl">Pracuj.pl</option>
-        <option value="eSanok.pl">eSanok.pl</option>
-        <option value="Sanok24.pl">Sanok24.pl</option>
-        <option value="Praca.pl">Praca.pl</option>
-        <option value="Jobsora">Jobsora</option>
-        <option value="Indeed">Indeed</option>
-        <option value="Jooble">Jooble</option>
-      </select>
-    </div>
-  </header>
-
-  <div class="container" id="lista">
-    <div class="empty">Ładowanie ofert...</div>
-  </div>
-
-  <script>
+<script>
     const SUPABASE_URL = "https://gkwchsygxuaqtxavhqzj.supabase.co/rest/v1/";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdrd2Noc3lneHVhcXR4YXZocXpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3ODUxNjcsImV4cCI6MjExMTM2MTE2N30.nyvPQi-1gBKpDRuHHVH0EWjJmwBrnRClbTnrkrrhuyU";
+    const SUPABASE_ANON_KEY = "sb_publishable_ws9szlQcE1R5-jdD1vrmWw_dJDOU3cr";
 
     let wszystkieOferty = [];
 
@@ -60,16 +8,22 @@
       const kontener = document.getElementById("lista");
       kontener.innerHTML = '<div class="empty">Pobieram najnowsze oferty...</div>';
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/oferty?select=*&order=dodano.desc&limit=150`, {
+        const czystyUrl = SUPABASE_URL.trim().replace(/\/$/, "");
+        const czystyKlucz = SUPABASE_ANON_KEY.trim();
+        const res = await fetch(`${czystyUrl}/rest/v1/oferty?select=*&order=dodano.desc&limit=150`, {
           headers: {
-            "apikey": SUPABASE_ANON_KEY
+            "apikey": czystyKlucz,
+            "Authorization": czystyKlucz.startsWith("eyJ") ? `Bearer ${czystyKlucz}` : undefined
           }
         });
-        if (!res.ok) throw new Error();
+        if (!res.ok) {
+          const opis = await res.text();
+          throw new Error(`Kod ${res.status}: ${opis}`);
+        }
         wszystkieOferty = await res.json();
         filtruj();
       } catch (e) {
-        kontener.innerHTML = '<div class="empty">Błąd połączenia z bazą danych. Sprawdź klucze.</div>';
+        kontener.innerHTML = `<div class="empty">Szczegóły błędu:<br><small>${e.message}</small></div>`;
       }
     }
 
@@ -85,7 +39,7 @@
       });
 
       if (przefiltrowane.length === 0) {
-        kontener.innerHTML = '<div class="empty">Brak ofert w bazie.<br><br>Gdy robot na GitHubie ruszy, pojawią się tutaj automatycznie!</div>';
+        kontener.innerHTML = '<div class="empty">Połączono z bazą! Brak ofert (czekamy na robota).</div>';
         return;
       }
 
@@ -105,5 +59,3 @@
     pobierzOferty();
     if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }
   </script>
-</body>
-</html>
