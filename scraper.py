@@ -2,6 +2,7 @@ import os
 import re
 import json
 import urllib.request
+import urllib.error
 from curl_cffi import requests as cffi_requests
 from bs4 import BeautifulSoup
 from flask import Flask
@@ -50,6 +51,7 @@ def wyczysc_link(url: str) -> str:
 
 def zapisz_oferty(lista):
     nowe = 0
+    bledy = []
     headers = {
         "apikey": SUPABASE_KEY,
         "Content-Type": "application/json",
@@ -70,14 +72,19 @@ def zapisz_oferty(lista):
                 body = json.loads(resp.read().decode("utf-8"))
                 if isinstance(body, list) and len(body) > 0:
                     nowe += 1
+        except urllib.error.HTTPError as e:
+            tresc = e.read().decode("utf-8", errors="ignore")
+            if len(bledy) < 2:
+                bledy.append(f"HTTP {e.code}: {tresc}")
         except Exception as e:
-            print("Supabase zapis błąd:", e)
-    return nowe
+            if len(bledy) < 2:
+                bledy.append(str(e))
+    return nowe, bledy
 def pobierz_wszystko():
     oferty = []
     debug = {}
 
-    # 1. Pracuj.pl (Sanok +20 km) - wyciąganie bezpośrednio z JSON __NEXT_DATA__
+    # 1. Pracuj.pl (Sanok +20 km)
     try:
         r = cffi_requests.get("https://pracuj.pl", impersonate="chrome", timeout=15)
         debug["pracujpl_status"] = r.status_code
@@ -86,12 +93,9 @@ def pobierz_wszystko():
             script = soup.find("script", id="__NEXT_DATA__")
             if script and script.string:
                 raw = script.string
-                # Wyciąga pary tytuł + link bezpośrednio z JSON strony
-                matches = re.findall(r'"jobTitle"\s*:\s*"([^"]+)"[^}]*?"offerAbsoluteUri"\s*:\s*"([^"]+)"', raw)
-                if not matches:
-                    matches = re.findall(r'"offerAbsoluteUri"\s*:\s*"([^"]+)"[^}]*?"jobTitle"\s*:\s*"([^"]+)"', raw)
-                    matches = [(m[1], m[0]) for m in matches]
-                for tytul, link in matches:
+                for m in re.finditer(r'"jobTitle"\s*:\s*"(?P<title>[^"]+)"[^}]*?"offerAbsoluteUri"\s*:\s*"(?P<link>[^"]+)"', raw):
+                    tytul = m.group("title")
+                    link = m.group("link")
                     if len(tytul) > 4 and "pracuj.pl" in link:
                         oferty.append({
                             "tytul": tytul.encode("utf-8").decode("unicode_escape")[:120] if "\\u" in tytul else tytul[:120],
@@ -101,7 +105,6 @@ def pobierz_wszystko():
                             "zrodlo": "Pracuj.pl",
                             "link": wyczysc_link(link)
                         })
-            # Zapasowo ze zwykłych linków HTML
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
@@ -118,7 +121,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pracujpl_err"] = str(e)
 
-    # 2. Krosno24.pl (Anonse -> Praca)
+    # 2. Krosno24.pl
     try:
         r = cffi_requests.get("https://krosno24.pl", impersonate="chrome", timeout=15)
         debug["krosno24_status"] = r.status_code
@@ -140,7 +143,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["krosno24_err"] = str(e)
 
-    # 3. Lento.pl Praca Podkarpackie
+    # 3. Lento.pl
     try:
         r = cffi_requests.get("https://lento.pl", impersonate="chrome", timeout=15)
         debug["lento_status"] = r.status_code
@@ -162,7 +165,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["lento_err"] = str(e)
 
-    # 4. Gratka.pl Praca Podkarpackie (poprawiony wzorzec linku)
+    # 4. Gratka.pl
     try:
         r = cffi_requests.get("https://gratka.pl", impersonate="chrome", timeout=15)
         debug["gratka_status"] = r.status_code
@@ -184,7 +187,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["gratka_err"] = str(e)
 
-    # 5. eSanok.pl - wszystkie ogłoszenia z działu praca
+    # 5. eSanok.pl
     try:
         r = cffi_requests.get("https://esanok.pl", impersonate="chrome", timeout=15)
         debug["esanok_status"] = r.status_code
@@ -208,9 +211,8 @@ def pobierz_wszystko():
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
-    nowe = zapisz_oferty(lista_unikalnych)
-    return {"znalezione": len(lista_unikalnych), "nowe": nowe, "status_portali": debug}
-
+    nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
+    return {"znalezione": len(lista_unikalnych), "nowe": nowe, "bledy_zapisu": bledy_zapisu, "status_portali": debug}
 
 @app.route("/")
 def home():
