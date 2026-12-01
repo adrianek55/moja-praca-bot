@@ -78,35 +78,27 @@ def pobierz_wszystko():
     oferty = []
     debug = {}
 
-    # 1. Pracuj.pl (Sanok +20 km)
     try:
         r = cffi_requests.get("https://pracuj.pl", impersonate="chrome", timeout=15)
         debug["pracujpl_status"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            next_data = soup.find("script", id="__NEXT_DATA__")
-            if next_data and next_data.string:
-                dane = json.loads(next_data.string)
-                # Szukanie ofert w strukturze Next.js
-                str_json = json.dumps(dane)
-                znalezione_linki = re.findall(r'https://www\.pracuj\.pl/praca/[^"]+,oferta,\d+', str_json)
-                for a in soup.find_all("a", href=True):
-                    href = a.get("href", "")
-                    tytul = a.get_text(" ", strip=True)
-                    if ",oferta," in href and len(tytul) > 5:
-                        link = href if href.startswith("http") else f"https://pracuj.pl{href}"
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok (+20 km)",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Pracuj.pl",
-                            "link": wyczysc_link(link)
-                        })
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                tytul = a.get_text(" ", strip=True)
+                if ",oferta," in href and len(tytul) > 5:
+                    link = href if href.startswith("http") else f"https://pracuj.pl{href}"
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Sanok (+20 km)",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Pracuj.pl",
+                        "link": wyczysc_link(link)
+                    })
     except Exception as e:
         debug["pracujpl_err"] = str(e)
 
-    # 2. PUP Sanok / CBOP (praca.gov.pl)
     try:
         pup_headers = {
             "Accept": "application/json, text/plain, */*",
@@ -148,7 +140,6 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pup_err"] = str(e)
 
-    # 3. Krosno24.pl (Anonse -> Praca)
     try:
         r = cffi_requests.get("https://krosno24.pl", impersonate="chrome", timeout=15)
         debug["krosno24_status"] = r.status_code
@@ -170,7 +161,6 @@ def pobierz_wszystko():
     except Exception as e:
         debug["krosno24_err"] = str(e)
 
-    # 4. Lento.pl Praca Podkarpackie
     try:
         r = cffi_requests.get("https://lento.pl", impersonate="chrome", timeout=15)
         debug["lento_status"] = r.status_code
@@ -192,7 +182,6 @@ def pobierz_wszystko():
     except Exception as e:
         debug["lento_err"] = str(e)
 
-    # 5. Gratka.pl Praca Podkarpackie
     try:
         r = cffi_requests.get("https://gratka.pl", impersonate="chrome", timeout=15)
         debug["gratka_status"] = r.status_code
@@ -214,8 +203,19 @@ def pobierz_wszystko():
     except Exception as e:
         debug["gratka_err"] = str(e)
 
-    # 6. eSanok.pl
     try:
         r = cffi_requests.get("https://esanok.pl", impersonate="chrome", timeout=15)
         debug["esanok_status"] = r.status_code
         if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                tytul = a.get_text(" ", strip=True)
+                if "ogloszenia" in href and len(tytul) > 8 and czy_czysta_oferta(tytul):
+                    link = href if href.startswith("http") else f"https://esanok.pl{href}"
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Sanok / okolice",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "eSanok",
