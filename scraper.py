@@ -78,7 +78,77 @@ def pobierz_wszystko():
     oferty = []
     debug = {}
 
-    # 1. Krosno24.pl (Anonse -> Praca)
+    # 1. Pracuj.pl (Sanok +20 km)
+    try:
+        r = cffi_requests.get("https://pracuj.pl", impersonate="chrome", timeout=15)
+        debug["pracujpl_status"] = r.status_code
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            next_data = soup.find("script", id="__NEXT_DATA__")
+            if next_data and next_data.string:
+                dane = json.loads(next_data.string)
+                # Szukanie ofert w strukturze Next.js
+                str_json = json.dumps(dane)
+                znalezione_linki = re.findall(r'https://www\.pracuj\.pl/praca/[^"]+,oferta,\d+', str_json)
+                for a in soup.find_all("a", href=True):
+                    href = a.get("href", "")
+                    tytul = a.get_text(" ", strip=True)
+                    if ",oferta," in href and len(tytul) > 5:
+                        link = href if href.startswith("http") else f"https://pracuj.pl{href}"
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Sanok (+20 km)",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Pracuj.pl",
+                            "link": wyczysc_link(link)
+                        })
+    except Exception as e:
+        debug["pracujpl_err"] = str(e)
+
+    # 2. PUP Sanok / CBOP (praca.gov.pl)
+    try:
+        pup_headers = {
+            "Accept": "application/json, text/plain, */*",
+            "Content-Type": "application/json",
+            "Origin": "https://praca.gov.pl",
+            "Referer": "https://praca.gov.pl/portal/index.cbop"
+        }
+        payload = {
+            "page": 0,
+            "size": 30,
+            "sort": "dataDodania,desc",
+            "powiaty": ["1817"]
+        }
+        r = cffi_requests.post(
+            "https://praca.gov.pl/portal-back/api/v1/oferty/wyszukaj",
+            json=payload,
+            headers=pup_headers,
+            impersonate="chrome",
+            timeout=15
+        )
+        debug["pup_status"] = r.status_code
+        if r.status_code == 200 and r.text.strip():
+            items = r.json().get("content", [])
+            for item in items:
+                tytul = (item.get("stanowisko") or "").strip()
+                oferta_id = item.get("id")
+                miasto = item.get("miejscePracy") or "Powiat sanocki"
+                firma = item.get("pracodawca") or "Urząd Pracy"
+                placa = item.get("wynagrodzenie") or "Wg oferty PUP"
+                if tytul and oferta_id:
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": firma[:100],
+                        "lokalizacja": miasto[:80],
+                        "wynagrodzenie": str(placa)[:80],
+                        "zrodlo": "PUP Sanok",
+                        "link": f"https://praca.gov.pl/portal/index.cbop#/szczegolyOferty?id={oferta_id}"
+                    })
+    except Exception as e:
+        debug["pup_err"] = str(e)
+
+    # 3. Krosno24.pl (Anonse -> Praca)
     try:
         r = cffi_requests.get("https://krosno24.pl", impersonate="chrome", timeout=15)
         debug["krosno24_status"] = r.status_code
@@ -100,7 +170,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["krosno24_err"] = str(e)
 
-    # 2. Lento.pl Praca Podkarpackie (Sanok / Krosno / Podkarpacie)
+    # 4. Lento.pl Praca Podkarpackie
     try:
         r = cffi_requests.get("https://lento.pl", impersonate="chrome", timeout=15)
         debug["lento_status"] = r.status_code
@@ -122,7 +192,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["lento_err"] = str(e)
 
-    # 3. Gratka.pl Praca Podkarpackie
+    # 5. Gratka.pl Praca Podkarpackie
     try:
         r = cffi_requests.get("https://gratka.pl", impersonate="chrome", timeout=15)
         debug["gratka_status"] = r.status_code
@@ -144,41 +214,8 @@ def pobierz_wszystko():
     except Exception as e:
         debug["gratka_err"] = str(e)
 
-    # 4. eSanok.pl - lokalne oferty pracy z Sanoka
+    # 6. eSanok.pl
     try:
         r = cffi_requests.get("https://esanok.pl", impersonate="chrome", timeout=15)
         debug["esanok_status"] = r.status_code
         if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                tytul = a.get_text(" ", strip=True)
-                if "ogloszenia" in href and len(tytul) > 8 and czy_czysta_oferta(tytul):
-                    link = href if href.startswith("http") else f"https://esanok.pl{href}"
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok / okolice",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "eSanok",
-                        "link": wyczysc_link(link)
-                    })
-    except Exception as e:
-        debug["esanok_err"] = str(e)
-
-    unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
-    lista_unikalnych = list(unikalne)
-    nowe = zapisz_oferty(lista_unikalnych)
-    return {"znalezione": len(lista_unikalnych), "nowe": nowe, "status_portali": debug}
-
-@app.route("/")
-def home():
-    return "Scraper dziala!"
-
-@app.route("/scrape")
-def run_scrape():
-    return pobierz_wszystko()
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
