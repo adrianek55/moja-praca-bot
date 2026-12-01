@@ -73,7 +73,6 @@ def zapisz_oferty(lista):
         except Exception as e:
             print("Supabase zapis błąd:", e)
     return nowe
-
 def pobierz_wszystko():
     oferty = []
     debug = {}
@@ -219,3 +218,24 @@ def pobierz_wszystko():
                         "lokalizacja": "Sanok / okolice",
                         "wynagrodzenie": "Sprawdź w ofercie",
                         "zrodlo": "eSanok",
+                        "link": wyczysc_link(link)
+                    })
+    except Exception as e:
+        debug["esanok_err"] = str(e)
+
+    unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
+    lista_unikalnych = list(unikalne)
+    nowe = zapisz_oferty(lista_unikalnych)
+    return {"znalezione": len(lista_unikalnych), "nowe": nowe, "status_portali": debug}
+
+@app.route("/")
+def home():
+    return "Scraper dziala!"
+
+@app.route("/scrape")
+def run_scrape():
+    return pobierz_wszystko()
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
