@@ -154,7 +154,7 @@ def pobierz_wszystko():
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if ".html" in href and re.search(r",\d+\.html$", href) and len(tytul) > 6:
+                if ".html" in href and re.search(r",\d+\.html$", href) and czy_czysta_oferta(tytul):
                     link = href if href.startswith("http") else f"https:{href}" if href.startswith("//") else f"https://lento.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -166,6 +166,7 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["lento_err"] = str(e)
+
 
     # 4. Gratka.pl
     try:
