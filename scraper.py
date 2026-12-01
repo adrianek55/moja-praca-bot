@@ -77,11 +77,31 @@ def pobierz_wszystko():
     oferty = []
     debug = {}
 
+    # 1. Pracuj.pl (Sanok +20 km) - wyciąganie bezpośrednio z JSON __NEXT_DATA__
     try:
         r = cffi_requests.get("https://pracuj.pl", impersonate="chrome", timeout=15)
         debug["pracujpl_status"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
+            script = soup.find("script", id="__NEXT_DATA__")
+            if script and script.string:
+                raw = script.string
+                # Wyciąga pary tytuł + link bezpośrednio z JSON strony
+                matches = re.findall(r'"jobTitle"\s*:\s*"([^"]+)"[^}]*?"offerAbsoluteUri"\s*:\s*"([^"]+)"', raw)
+                if not matches:
+                    matches = re.findall(r'"offerAbsoluteUri"\s*:\s*"([^"]+)"[^}]*?"jobTitle"\s*:\s*"([^"]+)"', raw)
+                    matches = [(m[1], m[0]) for m in matches]
+                for tytul, link in matches:
+                    if len(tytul) > 4 and "pracuj.pl" in link:
+                        oferty.append({
+                            "tytul": tytul.encode("utf-8").decode("unicode_escape")[:120] if "\\u" in tytul else tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Sanok (+20 km)",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Pracuj.pl",
+                            "link": wyczysc_link(link)
+                        })
+            # Zapasowo ze zwykłych linków HTML
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
@@ -98,47 +118,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pracujpl_err"] = str(e)
 
-    try:
-        pup_headers = {
-            "Accept": "application/json, text/plain, */*",
-            "Content-Type": "application/json",
-            "Origin": "https://praca.gov.pl",
-            "Referer": "https://praca.gov.pl/portal/index.cbop"
-        }
-        payload = {
-            "page": 0,
-            "size": 30,
-            "sort": "dataDodania,desc",
-            "powiaty": ["1817"]
-        }
-        r = cffi_requests.post(
-            "https://praca.gov.pl/portal-back/api/v1/oferty/wyszukaj",
-            json=payload,
-            headers=pup_headers,
-            impersonate="chrome",
-            timeout=15
-        )
-        debug["pup_status"] = r.status_code
-        if r.status_code == 200 and r.text.strip():
-            items = r.json().get("content", [])
-            for item in items:
-                tytul = (item.get("stanowisko") or "").strip()
-                oferta_id = item.get("id")
-                miasto = item.get("miejscePracy") or "Powiat sanocki"
-                firma = item.get("pracodawca") or "Urząd Pracy"
-                placa = item.get("wynagrodzenie") or "Wg oferty PUP"
-                if tytul and oferta_id:
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": firma[:100],
-                        "lokalizacja": miasto[:80],
-                        "wynagrodzenie": str(placa)[:80],
-                        "zrodlo": "PUP Sanok",
-                        "link": f"https://praca.gov.pl/portal/index.cbop#/szczegolyOferty?id={oferta_id}"
-                    })
-    except Exception as e:
-        debug["pup_err"] = str(e)
-
+    # 2. Krosno24.pl (Anonse -> Praca)
     try:
         r = cffi_requests.get("https://krosno24.pl", impersonate="chrome", timeout=15)
         debug["krosno24_status"] = r.status_code
@@ -160,6 +140,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["krosno24_err"] = str(e)
 
+    # 3. Lento.pl Praca Podkarpackie
     try:
         r = cffi_requests.get("https://lento.pl", impersonate="chrome", timeout=15)
         debug["lento_status"] = r.status_code
@@ -168,7 +149,7 @@ def pobierz_wszystko():
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if ".html" in href and re.search(r",\d+\.html$", href) and czy_czysta_oferta(tytul):
+                if ".html" in href and re.search(r",\d+\.html$", href) and len(tytul) > 6:
                     link = href if href.startswith("http") else f"https:{href}" if href.startswith("//") else f"https://lento.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -181,6 +162,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["lento_err"] = str(e)
 
+    # 4. Gratka.pl Praca Podkarpackie (poprawiony wzorzec linku)
     try:
         r = cffi_requests.get("https://gratka.pl", impersonate="chrome", timeout=15)
         debug["gratka_status"] = r.status_code
@@ -189,7 +171,7 @@ def pobierz_wszystko():
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if "/praca/" in href and re.search(r"/ob/\d+", href) and len(tytul) > 6:
+                if "/praca/" in href and re.search(r"ob[-/]\d+", href) and len(tytul) > 6:
                     link = href if href.startswith("http") else f"https://gratka.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -202,6 +184,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["gratka_err"] = str(e)
 
+    # 5. eSanok.pl - wszystkie ogłoszenia z działu praca
     try:
         r = cffi_requests.get("https://esanok.pl", impersonate="chrome", timeout=15)
         debug["esanok_status"] = r.status_code
@@ -210,7 +193,7 @@ def pobierz_wszystko():
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if "ogloszenia" in href and len(tytul) > 8 and czy_czysta_oferta(tytul):
+                if re.search(r"/\d{4,}-", href) and len(tytul) > 8 and not any(z in tytul.lower() for z in ZAKAZANE):
                     link = href if href.startswith("http") else f"https://esanok.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -227,6 +210,7 @@ def pobierz_wszystko():
     lista_unikalnych = list(unikalne)
     nowe = zapisz_oferty(lista_unikalnych)
     return {"znalezione": len(lista_unikalnych), "nowe": nowe, "status_portali": debug}
+
 
 @app.route("/")
 def home():
