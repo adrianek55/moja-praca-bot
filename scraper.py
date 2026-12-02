@@ -214,9 +214,9 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["esanok_err"] = str(e)
-# 6. PUP Sanok (Oferty Urzędu Pracy - powiat sanocki)
+ # 6. PUP Sanok (Oferty Urzędu Pracy - powiat sanocki)
+    znaleziono_pup = False
     try:
-        # Oficjalne API wyszukiwarki ePraca (oferty.praca.gov.pl) dla powiatu sanockiego (kod 1817)
         api_url = "https://praca.gov.pl"
         payload = {
             "miejscowosc": "Sanok",
@@ -230,10 +230,7 @@ def pobierz_wszystko():
             headers={"Content-Type": "application/json", "Accept": "application/json"},
             timeout=15
         )
-        debug["pupsanok_status"] = r.status_code
-        znaleziono_api = False
-
-        if r.status_code == 200:
+        if r.status_code == 200 and r.text.strip().startswith("{"):
             data = r.json()
             lista_ofert = data.get("content", []) or data.get("oferty", [])
             for item in lista_ofert:
@@ -243,7 +240,7 @@ def pobierz_wszystko():
                 miejsce = item.get("miejscePracy") or "Sanok / powiat sanocki"
                 placa = item.get("wynagrodzenie") or "Wg stawki PUP"
                 if tytul and oferta_id:
-                    znaleziono_api = True
+                    znaleziono_pup = True
                     oferty.append({
                         "tytul": tytul[:120],
                         "firma": str(pracodawca)[:100],
@@ -252,18 +249,21 @@ def pobierz_wszystko():
                         "zrodlo": "PUP Sanok",
                         "link": f"https://praca.gov.pl{oferta_id}"
                     })
+    except Exception:
+        pass
 
-        # Zapasowe źródło HTML (Praca.pl - dział PUP Sanok), gdyby API zmieniło strukturę
-        if not znaleziono_api:
-            r_fb = cffi_requests.get("https://www.praca.pl/s-pup,sanok.html", impersonate="chrome", timeout=15)
-            debug["pupsanok_fb_status"] = r_fb.status_code
+    # Zapasowe źródło HTML (Praca.pl - oferty PUP Sanok)
+    if not znaleziono_pup:
+        try:
+            r_fb = cffi_requests.get("https://praca.pl", impersonate="chrome", timeout=15)
+            debug["pupsanok_status"] = r_fb.status_code
             if r_fb.status_code == 200:
                 soup = BeautifulSoup(r_fb.text, "html.parser")
                 for a in soup.find_all("a", href=True):
                     href = a.get("href", "")
                     tytul = a.get_text(" ", strip=True)
                     if re.search(r"_\d+\.html$", href) and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
-                        link = href if href.startswith("http") else f"https://www.praca.pl{href}"
+                        link = href if href.startswith("http") else f"https://praca.pl{href}"
                         oferty.append({
                             "tytul": tytul[:120],
                             "firma": "",
@@ -272,8 +272,8 @@ def pobierz_wszystko():
                             "zrodlo": "PUP Sanok",
                             "link": wyczysc_link(link)
                         })
-    except Exception as e:
-        debug["pupsanok_err"] = str(e)[:100]
+        except Exception as e:
+            debug["pupsanok_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
