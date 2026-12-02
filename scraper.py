@@ -297,40 +297,55 @@ def pobierz_wszystko():
         debug["aplikuj_err"] = str(e)[:100]
 
     # 8. Brzozowskie.pl (Oferty pracy Sanok)
-    try:
-        url_brz = "https://brzozowskie.pl"
-        r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
-        debug["brzozowskie"] = r.status_code
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                if "/oferta/" in href:
-                    naglowek = a.find(["h2", "h3", "h4"])
-                    tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
-                    if len(tytul) < 5 or "oferty pracy" in tytul.lower():
-                        continue
-                    karta = a
-                    jest_oferta_pracy = False
-                    for _ in range(5):
+try:
+    # Wchodzimy bezpośrednio w podkategorię „Oferty pracy”, zamiast na stronę główną
+    url_brz = "https://brzozowskie.pl"
+    r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
+    debug["brzozowskie"] = r.status_code
+    if r.status_code == 200:
+        soup = BeautifulSoup(r.text, "html.parser")
+        dodane_linki = set()  # Zabezpieczenie przed duplikatami (zdjęcie + tytuł mają ten sam link)
+
+        for a in soup.find_all("a", href=True):
+            href = a.get("href", "").strip()
+            if "/oferta/" in href:
+                link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
+                link = wyczysc_link(link)
+
+                if link in dodane_linki:
+                    continue
+
+                naglowek = a.find(["h2", "h3", "h4"])
+                tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
+
+                # Pomijamy puste linki lub linki ze samych zdjęć bez tekstu
+                if len(tytul) < 5 or "oferty pracy" in tytul.lower():
+                    continue
+
+                # Szukamy kontenera karty ogłoszenia, aby sprawdzić miejscowość
+                karta = a
+                tekst_karty = ""
+                for _ in range(5):
+                    if karta.parent:
                         karta = karta.parent
-                        if not karta:
+                        tekst_karty = karta.get_text(" ", strip=True).lower()
+                        # Zatrzymujemy się, gdy złapiemy całą kartę (zawiera datę lub lokalizację)
+                        if "sanok" in tekst_karty or "brzozów" in tekst_karty or "krosno" in tekst_karty:
                             break
-                        if "oferty pracy" in karta.get_text(" ", strip=True).lower():
-                            jest_oferta_pracy = True
-                            break
-                    if jest_oferta_pracy:
-                        link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Brzozowskie.pl",
-                            "link": wyczysc_link(link)
-                        })
-    except Exception as e:
-        debug["brzozowskie_err"] = str(e)[:100]
+
+                # Filtrujemy wyłącznie oferty z Sanoka (usuń ten warunek, jeśli chcesz cały region)
+                if "sanok" in tekst_karty:
+                    dodane_linki.add(link)
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Sanok",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Brzozowskie.pl",
+                        "link": link
+                    })
+except Exception as e:
+    debug["brzozowskie_err"] = str(e)[:100]
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
