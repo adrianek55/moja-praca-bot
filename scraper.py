@@ -76,11 +76,12 @@ def zapisz_oferty(lista):
                     nowe += 1
         except urllib.error.HTTPError as e:
             tresc = e.read().decode("utf-8", errors="ignore")
-            if len(bledy) < 2:
-                bledy.append(f"HTTP {e.code}: {tresc}")
+            if len(bledy) < 1:
+                # Przycinamy treść błędu do 150 znaków, żeby nie zapchać odpowiedzi!
+                bledy.append(f"HTTP {e.code}: {tresc[:150]}")
         except Exception as e:
-            if len(bledy) < 2:
-                bledy.append(str(e))
+            if len(bledy) < 1:
+                bledy.append(str(e)[:150])
     return nowe, bledy
 def pobierz_wszystko():
     oferty = []
@@ -217,14 +218,13 @@ def pobierz_wszystko():
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
     return {"znalezione": len(lista_unikalnych), "nowe": nowe, "bledy_zapisu": bledy_zapisu, "status_portali": debug}
 
-@app.route("/")
-def home():
-    return "Scraper dziala!"
-
 @app.route("/scrape")
 def run_scrape():
-    return pobierz_wszystko()
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
+    wynik = pobierz_wszystko()
+    # Zwracamy krótki JSON (gwarantowane < 500 bajtów)
+    return {
+        "status": "ok",
+        "znalezione": wynik.get("znalezione", 0),
+        "nowe": wynik.get("nowe", 0),
+        "blad": wynik.get("bledy_zapisu", [])
+    }
