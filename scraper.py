@@ -237,45 +237,33 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 7. Rzeszowiak.pl (wymusza czy_czysta_oferta - zero śmieci z innych kategorii)
+    # 7. Rzeszowiak.pl (oficjalny kanał RSS dla działu Praca -> Zatrudnię)
     try:
-        urls_rz = [
+        rss_urls = [
             "https://rzeszowiak.pl",
             "https://rzeszowiak.pl"
         ]
-        for url_rz in urls_rz:
-            r = cffi_requests.get(url_rz, impersonate="chrome", timeout=15)
+        for rss_url in rss_urls:
+            r = cffi_requests.get(rss_url, impersonate="chrome", timeout=15)
             debug["rzeszowiak"] = r.status_code
             if r.status_code == 200:
                 r.encoding = "iso-8859-2"
                 soup = BeautifulSoup(r.text, "html.parser")
-                for a in soup.find_all("a", href=True):
-                    href = a.get("href", "")
-                    tekst_linku = a.get_text(" ", strip=True).lower()
-                    if "czytaj" in tekst_linku and re.search(r"\d{6,}", href) and not any(x in href.lower() for x in ["3040011155", "1400011155"]):
-                        kontener = a.find_parent(["div", "td", "tr", "li"])
-                        tytul = ""
-                        if kontener:
-                            naglowek = kontener.find(["h1", "h2", "h3", "h4"])
-                            if naglowek:
-                                tytul = re.sub(r"^\d+\.\s*", "", naglowek.get_text(" ", strip=True))
-                            else:
-                                for linia in kontener.get_text("\n").split("\n"):
-                                    czysta = re.sub(r"^\d+\.\s*", "", linia.strip())
-                                    if len(czysta) > 6 and not re.match(r"^(cena\s*:?\s*)?\d[\d\s,.]*zł$", czysta.lower()):
-                                        tytul = czysta
-                                        break
-                        # Wymuszamy czy_czysta_oferta(tytul) - bez słowa związanego z pracą nic nie przejdzie!
-                        if tytul and not re.match(r"^\d[\d\s,.]*zł$", tytul.lower()) and czy_czysta_oferta(tytul):
-                            link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl/{href}"
-                            oferty.append({
-                                "tytul": tytul[:120],
-                                "firma": "",
-                                "lokalizacja": "Rzeszów / Podkarpacie",
-                                "wynagrodzenie": "Sprawdź w ofercie",
-                                "zrodlo": "Rzeszowiak",
-                                "link": wyczysc_link(link)
-                            })
+                for item in soup.find_all("item"):
+                    title_tag = item.find("title")
+                    link_tag = item.find("link")
+                    tytul = title_tag.get_text(strip=True) if title_tag else ""
+                    # W RSS tag <link> w parserze html.parser często przechowuje URL w next_sibling
+                    link = link_tag.get_text(strip=True) if link_tag and link_tag.get_text(strip=True) else (link_tag.next_sibling.strip() if link_tag and link_tag.next_sibling else "")
+                    if tytul and link and "rzeszowiak.pl" in link and not any(z in tytul.lower() for z in ZAKAZANE):
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Rzeszów / Podkarpacie",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Rzeszowiak",
+                            "link": wyczysc_link(link)
+                        })
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
