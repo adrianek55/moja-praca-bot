@@ -150,44 +150,29 @@ def pobierz_wszystko():
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
 
-    # 3. Lento.pl (Oferty pracy Sanok +15 km)
+    # 3. Lento.pl (Sanok +15 km - przez r.jina.ai)
     try:
-        headers_lento = {
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-            "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
-            "Referer": "https://google.pl",
-            "Upgrade-Insecure-Requests": "1"
-        }
-        url_lento = "https://sanok.lento.pl/praca/dam-prace.html?radius=15"
-        r = cffi_requests.get(url_lento, headers=headers_lento, impersonate="chrome124", timeout=15)
+        url_lento = "https://jina.ai"
+        r = cffi_requests.get(url_lento, timeout=25)
         debug["lento"] = r.status_code
-        
+
         if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
             dodane_lento = set()
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                tytul = a.get_text(" ", strip=True)
-                if ".html" in href and re.search(r",\d+\.html$", href) and czy_czysta_oferta(tytul):
-                    # Pomijamy ogólnopolskie ogłoszenia promowane (np. Piaseczno, Gdynia)
-                    karta = a.parent
-                    tekst_karty = karta.get_text(" ", strip=True).lower() if karta else ""
-                    if "promowane" in tekst_karty and "cała polska" in tekst_karty:
-                        continue
-                        
-                    link = href if href.startswith("http") else f"https:{href}" if href.startswith("//") else f"https://sanok.lento.pl{href}"
-                    link = wyczysc_link(link)
-                    if link in dodane_lento:
-                        continue
-                    dodane_lento.add(link)
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok / okolice",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Lento.pl",
-                        "link": link
-                    })
+            # Wyciągamy linki markdown [Tytuł](link), ignorując obrazki zaczynające się od '!'
+            for tytul, link in re.findall(r'(?<!!)\[([^\]]+)\]\((https://[^)\s]+lento\.pl/[^)\s]+,\d+\.html)\)', r.text):
+                tytul = tytul.strip()
+                link = wyczysc_link(link)
+                if link in dodane_lento or not czy_czysta_oferta(tytul) or len(tytul) < 5:
+                    continue
+                dodane_lento.add(link)
+                oferty.append({
+                    "tytul": tytul[:120],
+                    "firma": "",
+                    "lokalizacja": "Sanok / okolice",
+                    "wynagrodzenie": "Sprawdź w ofercie",
+                    "zrodlo": "Lento.pl",
+                    "link": link
+                })
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
 
