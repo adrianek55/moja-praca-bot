@@ -150,7 +150,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
 
-    # 3. Lento.pl (Sanok +15 km - przez r.jina.ai)
+    # 3. Lento.pl (Sanok +15 km - przez r.jina.ai, poprawione dopasowanie linków)
     try:
         url_lento = "https://jina.ai"
         r = cffi_requests.get(url_lento, timeout=25)
@@ -158,11 +158,14 @@ def pobierz_wszystko():
 
         if r.status_code == 200:
             dodane_lento = set()
-            # Wyciągamy linki markdown [Tytuł](link), ignorując obrazki zaczynające się od '!'
-            for tytul, link in re.findall(r'(?<!!)\[([^\]]+)\]\((https://[^)\s]+lento\.pl/[^)\s]+,\d+\.html)\)', r.text):
-                tytul = tytul.strip()
+            # Łapiemy dowolny link zawierający .html na lento.pl (niezależnie od parametrów po .html)
+            for tytul, link in re.findall(r'(?<!!)\[([^\]]+)\]\((https?://[^)\s]*lento\.pl/[^)\s]+\.html[^)\s]*)\)', r.text):
+                tytul = re.sub(r'\s+', ' ', tytul).strip()
                 link = wyczysc_link(link)
-                if link in dodane_lento or not czy_czysta_oferta(tytul) or len(tytul) < 5:
+                # Pomijamy linki nawigacyjne (np. "Dam pracę", "Szukam pracy") oraz za krótkie
+                if link in dodane_lento or not czy_czysta_oferta(tytul) or len(tytul) < 8:
+                    continue
+                if tytul.lower() in ["dam pracę", "szukam pracy", "praca", "sanok", "pokaż więcej"]:
                     continue
                 dodane_lento.add(link)
                 oferty.append({
