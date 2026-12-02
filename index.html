@@ -13,6 +13,7 @@
     header { background: #2563eb; color: white; padding: 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
     header h1 { margin: 0 0 10px 0; font-size: 20px; display: flex; justify-content: space-between; align-items: center; }
     .refresh-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 6px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+    .refresh-btn:active { background: rgba(255,255,255,0.35); }
     .controls { display: flex; gap: 8px; flex-wrap: wrap; }
     input, select { padding: 10px; border-radius: 8px; border: none; font-size: 14px; flex: 1; min-width: 140px; }
     .container { padding: 12px; max-width: 700px; margin: 0 auto; }
@@ -34,17 +35,13 @@
       <input type="text" id="szukaj" placeholder="Szukaj stanowiska, miasta..." oninput="filtruj()" />
       <select id="zrodlo" onchange="filtruj()">
         <option value="WSZYSTKIE">Wszystkie strony</option>
-        <option value="eSanok.pl">eSanok.pl</option>
-        <option value="Sanok24.pl">Sanok24.pl</option>
-        <option value="Rzeszowiak.pl">Rzeszowiak.pl</option>
-        <option value="Podkarpacie24.pl">Podkarpacie24.pl</option>
-        <option value="PUP Sanok">PUP Sanok</option>
-        <option value="Krosno24.pl">Krosno24.pl</option>
-        <option value="OLX">OLX</option>
         <option value="Pracuj.pl">Pracuj.pl</option>
-        <option value="Praca.pl">Praca.pl</option>
-        <option value="Indeed">Indeed</option>
-        <option value="Jooble">Jooble</option>
+        <option value="eSanok">eSanok.pl</option>
+        <option value="Sanok24">Sanok24.pl</option>
+        <option value="Krosno24">Krosno24.pl</option>
+        <option value="Rzeszowiak">Rzeszowiak.pl</option>
+        <option value="Lento.pl">Lento.pl</option>
+        <option value="Gratka.pl">Gratka.pl</option>
       </select>
     </div>
   </header>
@@ -70,7 +67,8 @@
           naglowki["Authorization"] = `Bearer ${czystyKlucz}`;
         }
         const res = await fetch(`${czystyUrl}/rest/v1/oferty?select=*&order=dodano.desc&limit=150`, {
-          headers: naglowki
+          headers: naglowki,
+          cache: "no-store"
         });
         if (!res.ok) {
           const opis = await res.text();
@@ -95,7 +93,7 @@
       });
 
       if (przefiltrowane.length === 0) {
-        kontener.innerHTML = '<div class="empty">Połączono z bazą! Brak ofert (czekamy na robota).</div>';
+        kontener.innerHTML = '<div class="empty">Połączono z bazą! Brak ofert dla wybranych filtrów.</div>';
         return;
       }
 
