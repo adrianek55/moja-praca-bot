@@ -296,59 +296,51 @@ def pobierz_wszystko():
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
 
-    # 8. Brzozowskie.pl (Oferty pracy Sanok - bezpieczna wersja pod Render)
-try:
-    url_brz = "https://brzozowskie.pl"
-    # Dodajemy nagłówki udające polską przeglądarkę
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept-Language": "pl-PL,pl;q=0.9"
-    }
-    r = cffi_requests.get(url_brz, headers=headers, impersonate="chrome", timeout=15)
-    debug["brzozowskie"] = r.status_code
-    
-    if r.status_code == 200:
-        soup = BeautifulSoup(r.text, "html.parser")
-        dodane_linki = set()
+    # 8. Brzozowskie.pl (Oferty pracy Sanok)
+    try:
+        url_brz = "https://brzozowskie.pl"
+        r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
+        debug["brzozowskie"] = r.status_code
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            dodane_linki = set()
 
-        for a in soup.find_all("a", href=True):
-            href = a.get("href", "").strip()
-            if "/oferta/" in href:
-                link = wyczysc_link(href if href.startswith("http") else f"https://brzozowskie.pl{href}")
-                if link in dodane_linki:
-                    continue
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "").strip()
+                if "/oferta/" in href:
+                    link = wyczysc_link(href if href.startswith("http") else f"https://brzozowskie.pl{href}")
+                    if link in dodane_linki:
+                        continue
 
-                naglowek = a.find(["h2", "h3", "h4"])
-                tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
-                if len(tytul) < 5 or "oferty pracy" in tytul.lower():
-                    continue
+                    naglowek = a.find(["h2", "h3", "h4"])
+                    tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
+                    if len(tytul) < 5 or "oferty pracy" in tytul.lower():
+                        continue
 
-                # Szukamy TYLKO bezpośredniego kafelka ogłoszenia (maks. 2-3 poziomy w górę)
-                karta = a
-                jest_praca_sanok = False
-                for _ in range(3):
-                    if karta.parent:
-                        karta = karta.parent
-                        tekst = karta.get_text(" ", strip=True).lower()
-                        # Zabezpieczenie: jeśli tekst jest za długi, znaczy że wyszliśmy poza kafelek ogłoszenia
-                        if len(tekst) > 350:
-                            break
-                        if "oferty pracy" in tekst and "sanok" in tekst:
-                            jest_praca_sanok = True
-                            break
+                    karta = a
+                    jest_praca_sanok = False
+                    for _ in range(3):
+                        if karta.parent:
+                            karta = karta.parent
+                            tekst = karta.get_text(" ", strip=True).lower()
+                            if len(tekst) > 350:
+                                break
+                            if "oferty pracy" in tekst and "sanok" in tekst:
+                                jest_praca_sanok = True
+                                break
 
-                if jest_praca_sanok:
-                    dodane_linki.add(link)
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Brzozowskie.pl",
-                        "link": link
-                    })
-except Exception as e:
-    debug["brzozowskie_err"] = str(e)[:100]
+                    if jest_praca_sanok:
+                        dodane_linki.add(link)
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Sanok",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Brzozowskie.pl",
+                            "link": link
+                        })
+    except Exception as e:
+        debug["brzozowskie_err"] = str(e)[:100]
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
