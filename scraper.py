@@ -16,10 +16,13 @@ ZAKAZANE = [
     "usługi", "uslugi", "wykończeni", "remonty", "remontowo", "malowanie", "układanie", "płytek",
     "kupię", "kupie", "sprzedam", "wynajm", "oddam", "zamieni", "korepetycj", "wypożycz",
     "pole ", "pola ", "działk", "dzialk", "mieszkani", "kawalerka", "dom ", "domy", "garaż", "lokal ",
+    "posiadłość", "posiadlosc", "hala ", "hali", "biura", "biuro", "stancj", "pokój", "pokoj", "nocleg",
     "samochod", "auto ", "opel", "audi", "bmw", "vw", "ford", "toyota", "nissan", "peugeot", "opony", "felgi",
-    "buty", "szezlong", "fotel", "meble", "rower", "telefon", "mikołaj", "kurtk", "słoik",
+    "buty", "szezlong", "fotel", "meble", "stolik", "rower", "telefon", "mikołaj", "kurtk", "słoik",
     "piła", "elektronarzędzi", "materiały", "narzędzia", "gotówk", "gotowk", "pożycz", "pozycz", "kredyt",
-    "wieprzowin", "mięso", "mieso", "chów", "chow", "jajka", "ziemniak", "budynek", "działka", "nieruchomoś", "sprzedaż"
+    "wieprzowin", "mięso", "mieso", "chów", "chow", "jajka", "ziemniak", "budynek", "działka", "nieruchomoś", "sprzedaż",
+    "zaginął", "zaginal", "zaginion", "pies", "psa", "kot ", "kota", "adopcj",
+    "czytaj", "rozwiń", "rozwin", "zobacz", "następna", "szukam pracy"
 ]
 
 SLOWA_PRACY = [
@@ -33,7 +36,7 @@ SLOWA_PRACY = [
     "laborant", "konserwator", "stolarz", "cieśla", "ciesla", "doradca", "sortowacz",
     "brukarz", "murarz", "dekarz", "hydraulik", "tynkarz", "malarz", "zbrojarz",
     "pomocnik", "sprzątan", "sprzatan", "ochron", "kurier", "dostawc", "zaopatrzeni",
-    "szukam pracy", "dam pracę", "dam prace", "etat", "umowa", "produkcj",
+    "dam pracę", "dam prace", "etat", "umowa", "produkcj",
     "hurtowni", "sklepie", "ciągnika", "koparki", "autobusu", "kat.", "pielęgniar", "opiekun",
     "recepcjonist", "fizjoterapeut", "farmaceut", "lekarz", "nauczyciel", "wychowawc",
     "informatyk", "programist", "grafik", "logisty", "spedytor", "tokarz", "frezer", "lakiernik", "blacharz"
@@ -132,7 +135,7 @@ def pobierz_wszystko():
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if "/anonse/praca/" in href and re.search(r"\d{4,}", href) and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
+                if "/anonse/praca/" in href and re.search(r"\d{4,}", href) and czy_czysta_oferta(tytul):
                     link = href if href.startswith("http") else f"https://krosno24.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -175,7 +178,7 @@ def pobierz_wszystko():
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if "/praca/" in href and re.search(r"ob[-/]\d+", href) and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
+                if "/praca/" in href and re.search(r"ob[-/]\d+", href) and czy_czysta_oferta(tytul):
                     link = href if href.startswith("http") else f"https://gratka.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -198,7 +201,7 @@ def pobierz_wszystko():
                 href = a.get("href", "")
                 h3 = a.find("h3")
                 tytul = h3.get_text(" ", strip=True) if h3 else a.get_text(" ", strip=True)
-                if "/ogloszenie/" in href and re.search(r"/\d{4,}/?", href) and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
+                if "/ogloszenie/" in href and re.search(r"/\d{4,}/?", href) and czy_czysta_oferta(tytul):
                     link = href if href.startswith("http") else f"https://esanok.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -221,7 +224,7 @@ def pobierz_wszystko():
                 href = a.get("href", "")
                 h3 = a.find("h3")
                 tytul = h3.get_text(" ", strip=True) if h3 else a.get_text(" ", strip=True)
-                if "/ogloszenie/" in href and re.search(r"/\d{4,}/?", href) and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
+                if "/ogloszenie/" in href and re.search(r"/\d{4,}/?", href) and czy_czysta_oferta(tytul):
                     link = href if href.startswith("http") else f"https://sanok24.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -249,9 +252,7 @@ def pobierz_wszystko():
                 for a in soup.find_all("a", href=True):
                     href = a.get("href", "")
                     tytul = a.get_text(" ", strip=True)
-                    if tytul.lower() in ["+ rozwiń", "+ czytaj więcej", "zobacz", "następna »"]:
-                        continue
-                    if re.search(r"\d{6,}", href) and not any(x in href.lower() for x in ["3040011155", "1400011155", ".jpg", ".png", ".gif"]) and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
+                    if re.search(r"\d{6,}", href) and not any(x in href.lower() for x in ["3040011155", "1400011155", ".jpg", ".png", ".gif"]) and czy_czysta_oferta(tytul):
                         link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl/{href}"
                         oferty.append({
                             "tytul": tytul[:120],
