@@ -237,7 +237,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 7. Rzeszowiak.pl (twarda weryfikacja, czy otworzył się dział Praca > Zatrudnie)
+    # 7. Rzeszowiak.pl (sprawdza nagłówek listy 'Sortuj wg' występujący tylko w podkategoriach)
     try:
         sesja_rz = cffi_requests.Session(impersonate="chrome")
         r_start = sesja_rz.get("https://rzeszowiak.pl", timeout=15)
@@ -247,9 +247,8 @@ def pobierz_wszystko():
             soup_start = BeautifulSoup(r_start.text, "html.parser")
             url_zatrudnie = ""
             for a in soup_start.find_all("a", href=True):
-                txt = a.get_text(" ", strip=True).lower()
                 href = a.get("href", "").strip()
-                if txt in ["zatrudnię", "zatrudnie"] and "praca" in href.lower():
+                if "praca-zatrudnie-" in href.lower() and "dodatkowa" not in href.lower():
                     url_zatrudnie = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl{href}"
                     break
 
@@ -261,11 +260,9 @@ def pobierz_wszystko():
                 )
                 if r.status_code == 200:
                     r.encoding = "iso-8859-2"
-                    # KRYTYCZNE: Jeśli Rzeszowiak przekierował na stronę główną, przerywamy i nic nie zapisujemy!
-                    if "Praca > Zatrudnie" in r.text or "Praca &gt; Zatrudnie" in r.text:
-                        # Odcinamy górną część strony (reklamy i promowane z innych kategorii) przed właściwą listą
-                        czesci = r.text.split("Zatrudnie")
-                        tresc_listy = czesci[-1] if len(czesci) > 1 else r.text
+                    # 'Sortuj wg' pojawia się TYLKO na liście ogłoszeń danej kategorii (nigdy na stronie głównej)
+                    if "Sortuj wg" in r.text:
+                        tresc_listy = r.text.split("Sortuj wg", 1)[-1]
                         soup_lista = BeautifulSoup(tresc_listy, "html.parser")
 
                         for a in soup_lista.find_all("a", href=True):
@@ -287,7 +284,7 @@ def pobierz_wszystko():
                                             "link": wyczysc_link(link)
                                         })
                     else:
-                        debug["rzeszowiak_info"] = "przekierowal_na_glowna"
+                        debug["rzeszowiak_info"] = "brak_sortuj_wg"
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
