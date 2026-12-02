@@ -296,19 +296,21 @@ def pobierz_wszystko():
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
 
-    # 8. Brzozowskie.pl (Oferty pracy Sanok)
+    # 8. Brzozowskie.pl (Oferty pracy Sanok - tylko czyste oferty pracy)
     try:
         url_brz = "https://brzozowskie.pl"
         r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
         debug["brzozowskie"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                if "/oferta/" in href:
-                    h4 = a.find("h4")
-                    tytul = h4.get_text(" ", strip=True) if h4 else a.get_text(" ", strip=True)
-                    if len(tytul) > 4 and not any(z in tytul.lower() for z in ZAKAZANE):
+            for h4 in soup.find_all("h4"):
+                a = h4.find("a", href=True)
+                if not a:
+                    a = h4.find_parent("a", href=True)
+                if a:
+                    href = a.get("href", "").strip()
+                    tytul = h4.get_text(" ", strip=True)
+                    if "/oferta/" in href and czy_czysta_oferta(tytul):
                         link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
                         oferty.append({
                             "tytul": tytul[:120],
