@@ -296,49 +296,34 @@ def pobierz_wszystko():
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
 
-    # 8. Brzozowskie.pl (Oferty pracy Sanok)
+    # 8. Brzozowskie.pl (Oferty pracy Sanok - bezpośredni link z filtrami)
     try:
-        url_brz = "https://brzozowskie.pl"
+        url_brz = "https://brzozowskie.pl/?post_type=hp_listing&s=&_category=23&miejscowosc=119"
         r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
         debug["brzozowskie"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            dodane_linki = set()
-
+            dodane = set()
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "").strip()
-                if "/oferta/" in href:
-                    link = wyczysc_link(href if href.startswith("http") else f"https://brzozowskie.pl{href}")
-                    if link in dodane_linki:
-                        continue
-
-                    naglowek = a.find(["h2", "h3", "h4"])
-                    tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
-                    if len(tytul) < 5 or "oferty pracy" in tytul.lower():
-                        continue
-
-                    karta = a
-                    jest_praca_sanok = False
-                    for _ in range(3):
-                        if karta.parent:
-                            karta = karta.parent
-                            tekst = karta.get_text(" ", strip=True).lower()
-                            if len(tekst) > 350:
-                                break
-                            if "oferty pracy" in tekst and "sanok" in tekst:
-                                jest_praca_sanok = True
-                                break
-
-                    if jest_praca_sanok:
-                        dodane_linki.add(link)
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Brzozowskie.pl",
-                            "link": link
-                        })
+                if "/oferta/" not in href:
+                    continue
+                link = wyczysc_link(href if href.startswith("http") else f"https://brzozowskie.pl{href}")
+                if link in dodane:
+                    continue
+                naglowek = a.find(["h2", "h3", "h4"])
+                tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
+                if len(tytul) < 5 or "oferty pracy" in tytul.lower():
+                    continue
+                dodane.add(link)
+                oferty.append({
+                    "tytul": tytul[:120],
+                    "firma": "",
+                    "lokalizacja": "Sanok",
+                    "wynagrodzenie": "Sprawdź w ofercie",
+                    "zrodlo": "Brzozowskie.pl",
+                    "link": link
+                })
     except Exception as e:
         debug["brzozowskie_err"] = str(e)[:100]
 
