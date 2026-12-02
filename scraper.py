@@ -296,28 +296,32 @@ def pobierz_wszystko():
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
 
-    # 8. Brzozowskie.pl (Oferty pracy Sanok - tylko czyste oferty pracy)
+    # 8. Brzozowskie.pl (Oferty pracy Sanok - wyłącznie z głównej listy wyników)
     try:
         url_brz = "https://brzozowskie.pl"
         r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
         debug["brzozowskie"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                if "/oferta/" in href:
-                    naglowek = a.find(["h2", "h3", "h4"])
-                    tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
-                    if czy_czysta_oferta(tytul):
-                        link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Brzozowskie.pl",
-                            "link": wyczysc_link(link)
-                        })
+            for karta in soup.find_all("article"):
+                tekst_karty = karta.get_text(" ", strip=True).lower()
+                if "oferty pracy" not in tekst_karty:
+                    continue
+                for a in karta.find_all("a", href=True):
+                    href = a.get("href", "").strip()
+                    if "/oferta/" in href:
+                        naglowek = a.find(["h2", "h3", "h4"])
+                        tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
+                        if len(tytul) > 4 and "oferty pracy" not in tytul.lower():
+                            link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
+                            oferty.append({
+                                "tytul": tytul[:120],
+                                "firma": "",
+                                "lokalizacja": "Sanok",
+                                "wynagrodzenie": "Sprawdź w ofercie",
+                                "zrodlo": "Brzozowskie.pl",
+                                "link": wyczysc_link(link)
+                            })
     except Exception as e:
         debug["brzozowskie_err"] = str(e)[:100]
 
