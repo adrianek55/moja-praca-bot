@@ -149,6 +149,7 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
+
     # 3. Lento.pl
     try:
         r = cffi_requests.get("https://lento.pl", impersonate="chrome", timeout=15)
@@ -193,7 +194,6 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["esanok_err"] = str(e)[:100]
-
     # 5. Sanok24.pl
     try:
         r = cffi_requests.get("https://sanok24.pl", impersonate="chrome", timeout=15)
@@ -279,7 +279,6 @@ def pobierz_wszystko():
                 if a:
                     href = a.get("href", "")
                     tytul = h3.get_text(" ", strip=True)
-                    # Sprawdzamy otoczenie nagłówka h3 pod kątem wyjazdów za granicę
                     kafelek = h3.find_parent(["li", "article", "div"])
                     tekst_kafelka = kafelek.get_text(" ", strip=True).lower() if kafelek else tytul.lower()
                     if any(kraj in tekst_kafelka for kraj in ["holandia", "niemcy", "francja", "€", "euro"]):
@@ -296,6 +295,37 @@ def pobierz_wszystko():
                         })
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
+
+    # 8. GoWork.pl (Sanok - bez wyjazdów za granicę)
+    try:
+        url_gowork = "https://www.gowork.pl/praca/sanok;l"
+        r = cffi_requests.get(url_gowork, impersonate="chrome", timeout=15)
+        debug["gowork"] = r.status_code
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for h3 in soup.find_all("h3"):
+                a = h3.find("a", href=True)
+                if not a:
+                    a = h3.find_parent("a", href=True)
+                if a:
+                    href = a.get("href", "")
+                    tytul = h3.get_text(" ", strip=True)
+                    kafelek = h3.find_parent(["article", "li", "div"])
+                    tekst_kafelka = kafelek.get_text(" ", strip=True).lower() if kafelek else tytul.lower()
+                    if any(kraj in tekst_kafelka for kraj in ["niemcy", "niemczech", "holandia", "węgry", "€"]):
+                        continue
+                    if "/praca/" in href and len(tytul) > 4 and not any(z in tytul.lower() for z in ZAKAZANE):
+                        link = href if href.startswith("http") else f"https://www.gowork.pl{href}"
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Sanok / okolice",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "GoWork.pl",
+                            "link": wyczysc_link(link)
+                        })
+    except Exception as e:
+        debug["gowork_err"] = str(e)[:100]
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
