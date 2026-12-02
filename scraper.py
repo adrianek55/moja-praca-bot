@@ -221,10 +221,10 @@ def pobierz_wszystko():
 @app.route("/scrape")
 def run_scrape():
     wynik = pobierz_wszystko()
-    # Zwracamy krótki JSON (gwarantowane < 500 bajtów)
     return {
         "status": "ok",
         "znalezione": wynik.get("znalezione", 0),
         "nowe": wynik.get("nowe", 0),
+        "portale": wynik.get("status_portali", {}),
         "blad": wynik.get("bledy_zapisu", [])
     }
