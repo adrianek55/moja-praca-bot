@@ -89,32 +89,36 @@ def pobierz_wszystko():
     oferty = []
     debug = {}
 
-    # 1. Pracuj.pl (Sanok +20 km)
+    # 1. Pracuj.pl (Sanok +20 km - pobiera komplet 22 ofert z strony)
     try:
-        r = cffi_requests.get("https://pracuj.pl", impersonate="chrome", timeout=15)
+        r = cffi_requests.get("https://www.pracuj.pl/praca/sanok;wp?rd=20", impersonate="chrome", timeout=15)
         debug["pracujpl"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            script = soup.find("script", id="__NEXT_DATA__")
-            if script and script.string:
-                raw = script.string
-                for m in re.finditer(r'"jobTitle"\s*:\s*"(?P<title>[^"]+)"[^}]*?"offerAbsoluteUri"\s*:\s*"(?P<link>[^"]+)"', raw):
-                    tytul = m.group("title")
-                    link = m.group("link")
-                    if len(tytul) > 4 and "pracuj.pl" in link:
+            # Szukamy wszystkich nagłówków h2 z tytułami ofert na liście Pracuj.pl
+            for h2 in soup.find_all("h2"):
+                a = h2.find("a", href=True)
+                if not a:
+                    a = h2.find_parent("a", href=True)
+                if a:
+                    href = a.get("href", "")
+                    tytul = h2.get_text(" ", strip=True)
+                    if ",oferta," in href and len(tytul) > 4:
+                        link = href if href.startswith("http") else f"https://www.pracuj.pl{href}"
                         oferty.append({
-                            "tytul": tytul.encode("utf-8").decode("unicode_escape")[:120] if "\\u" in tytul else tytul[:120],
+                            "tytul": tytul[:120],
                             "firma": "",
                             "lokalizacja": "Sanok (+20 km)",
                             "wynagrodzenie": "Sprawdź w ofercie",
                             "zrodlo": "Pracuj.pl",
                             "link": wyczysc_link(link)
                         })
+            # Zapasowo sprawdzamy również wszystkie linki z ',oferta,' w kodzie strony
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if ",oferta," in href and len(tytul) > 5:
-                    link = href if href.startswith("http") else f"https://pracuj.pl{href}"
+                if ",oferta," in href and len(tytul) > 5 and tytul.lower() not in ["aplikuj szybko", "zobacz ofertę"]:
+                    link = href if href.startswith("http") else f"https://www.pracuj.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
                         "firma": "",
