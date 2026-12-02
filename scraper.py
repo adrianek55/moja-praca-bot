@@ -264,35 +264,7 @@ def pobierz_wszystko():
                                         })
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
-# 7. Praca.pl (Sanok +30 km, z odfiltrowaniem ofert relokacji za granicę)
-    try:
-        url_pracapl = "https://www.praca.pl/sanok.html?m=Sanok&cr=30"
-        r = cffi_requests.get(url_pracapl, impersonate="chrome", timeout=15)
-        debug["pracapl"] = r.status_code
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            for li in soup.find_all(["li", "article", "div"]):
-                tekst_kafelka = li.get_text(" ", strip=True).lower()
-                # Pomijamy oferty z relokacją za granicę (Niemcy, Holandia, Austria)
-                if "relokacja do:" in tekst_kafelka:
-                    continue
-                h3 = li.find("h3")
-                a = h3.find("a", href=True) if h3 else None
-                if a:
-                    href = a.get("href", "")
-                    tytul = h3.get_text(" ", strip=True)
-                    if re.search(r"_\d+\.html$", href) and len(tytul) > 4:
-                        link = href if href.startswith("http") else f"https://www.praca.pl{href}"
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok (+30 km)",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Praca.pl",
-                            "link": wyczysc_link(link)
-                        })
-    except Exception as e:
-        debug["pracapl_err"] = str(e)[:100]
+
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
