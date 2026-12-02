@@ -237,33 +237,35 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 7. Rzeszowiak.pl (oficjalny kanał RSS dla działu Praca -> Zatrudnię)
+    # 7. Rzeszowiak.pl (wyciąga tytuł i weryfikuje bezpośrednio z URL ogłoszenia)
     try:
-        rss_urls = [
+        urls_rz = [
             "https://rzeszowiak.pl",
             "https://rzeszowiak.pl"
         ]
-        for rss_url in rss_urls:
-            r = cffi_requests.get(rss_url, impersonate="chrome", timeout=15)
+        for url_rz in urls_rz:
+            r = cffi_requests.get(url_rz, impersonate="chrome", timeout=15)
             debug["rzeszowiak"] = r.status_code
             if r.status_code == 200:
-                r.encoding = "iso-8859-2"
                 soup = BeautifulSoup(r.text, "html.parser")
-                for item in soup.find_all("item"):
-                    title_tag = item.find("title")
-                    link_tag = item.find("link")
-                    tytul = title_tag.get_text(strip=True) if title_tag else ""
-                    # W RSS tag <link> w parserze html.parser często przechowuje URL w next_sibling
-                    link = link_tag.get_text(strip=True) if link_tag and link_tag.get_text(strip=True) else (link_tag.next_sibling.strip() if link_tag and link_tag.next_sibling else "")
-                    if tytul and link and "rzeszowiak.pl" in link and not any(z in tytul.lower() for z in ZAKAZANE):
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Rzeszów / Podkarpacie",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Rzeszowiak",
-                            "link": wyczysc_link(link)
-                        })
+                for a in soup.find_all("a", href=True):
+                    href = a.get("href", "")
+                    # Dokładny format: /slug-tytulu-55332243 (bez .html, kończy się 8-cyfrowym ID ogłoszenia)
+                    m = re.search(r"/([a-z0-9-]+)-(\d{7,9})$", href.lower())
+                    if m and not any(x in href for x in ["3040011155", "1400011155"]):
+                        slug = m.group(1)
+                        # Zamieniamy myślniki z URL na czytelny tytuł z wielką literą
+                        tytul = slug.replace("-", " ").strip().capitalize()
+                        if czy_czysta_oferta(tytul):
+                            link = href if href.startswith("http") else f"https://www.rzeszowiak.pl{href}" if href.startswith("/") else f"https://www.rzeszowiak.pl/{href}"
+                            oferty.append({
+                                "tytul": tytul[:120],
+                                "firma": "",
+                                "lokalizacja": "Rzeszów / Podkarpacie",
+                                "wynagrodzenie": "Sprawdź w ofercie",
+                                "zrodlo": "Rzeszowiak",
+                                "link": wyczysc_link(link)
+                            })
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
