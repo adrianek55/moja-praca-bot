@@ -237,37 +237,57 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 7. Rzeszowiak.pl (pobiera wszystkie oferty ze środkowej listy kategorii Praca > Zatrudnię)
+    # 7. Rzeszowiak.pl (twarda weryfikacja, czy otworzył się dział Praca > Zatrudnie)
     try:
-        urls_rz = [
-            "https://www.rzeszowiak.pl/Praca-Zatrudnie-3040011155",
-            "https://rzeszowiak.pl"
-        ]
-        for url_rz in urls_rz:
-            r = cffi_requests.get(url_rz, impersonate="chrome", timeout=15)
-            debug["rzeszowiak"] = r.status_code
-            if r.status_code == 200:
-                soup = BeautifulSoup(r.text, "html.parser")
-                for a in soup.find_all("a", href=True):
-                    href = a.get("href", "").strip()
-                    tekst_linku = a.get_text(" ", strip=True).lower()
-                    # Na środkowej liście każde ogłoszenie ma link '+ czytaj więcej' z 8-cyfrowym ID
-                    if "czytaj" in tekst_linku:
-                        m = re.search(r"(?:^|/)([a-z0-9-]+)-(\d{7,9})$", href.lower())
-                        if m:
-                            slug = m.group(1)
-                            tytul = slug.replace("-", " ").strip().capitalize()
-                            # Odrzucamy tylko ewidentny spam/nieruchomości spoza pracy (np. 'wynajme-mieszkanie' z promowanych na samej górze)
-                            if len(tytul) > 5 and not any(w in slug for w in ["wynajme-mieszkanie", "sprzedam-mieszkanie", "pudel-toy"]):
-                                link = href if href.startswith("http") else f"https://www.rzeszowiak.pl{href}" if href.startswith("/") else f"https://www.rzeszowiak.pl/{href}"
-                                oferty.append({
-                                    "tytul": tytul[:120],
-                                    "firma": "",
-                                    "lokalizacja": "Rzeszów / Podkarpacie",
-                                    "wynagrodzenie": "Sprawdź w ofercie",
-                                    "zrodlo": "Rzeszowiak",
-                                    "link": wyczysc_link(link)
-                                })
+        sesja_rz = cffi_requests.Session(impersonate="chrome")
+        r_start = sesja_rz.get("https://rzeszowiak.pl", timeout=15)
+        debug["rzeszowiak"] = r_start.status_code
+        if r_start.status_code == 200:
+            r_start.encoding = "iso-8859-2"
+            soup_start = BeautifulSoup(r_start.text, "html.parser")
+            url_zatrudnie = ""
+            for a in soup_start.find_all("a", href=True):
+                txt = a.get_text(" ", strip=True).lower()
+                href = a.get("href", "").strip()
+                if txt in ["zatrudnię", "zatrudnie"] and "praca" in href.lower():
+                    url_zatrudnie = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl{href}"
+                    break
+
+            if url_zatrudnie:
+                r = sesja_rz.get(
+                    url_zatrudnie,
+                    headers={"Referer": "https://rzeszowiak.pl"},
+                    timeout=15
+                )
+                if r.status_code == 200:
+                    r.encoding = "iso-8859-2"
+                    # KRYTYCZNE: Jeśli Rzeszowiak przekierował na stronę główną, przerywamy i nic nie zapisujemy!
+                    if "Praca > Zatrudnie" in r.text or "Praca &gt; Zatrudnie" in r.text:
+                        # Odcinamy górną część strony (reklamy i promowane z innych kategorii) przed właściwą listą
+                        czesci = r.text.split("Zatrudnie")
+                        tresc_listy = czesci[-1] if len(czesci) > 1 else r.text
+                        soup_lista = BeautifulSoup(tresc_listy, "html.parser")
+
+                        for a in soup_lista.find_all("a", href=True):
+                            href = a.get("href", "").strip()
+                            tekst_linku = a.get_text(" ", strip=True).lower()
+                            if "czytaj" in tekst_linku:
+                                m = re.search(r"(?:^|/)([a-z0-9-]+)-(\d{7,9})$", href.lower())
+                                if m:
+                                    slug = m.group(1)
+                                    tytul = slug.replace("-", " ").strip().capitalize()
+                                    if len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
+                                        link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl{href}"
+                                        oferty.append({
+                                            "tytul": tytul[:120],
+                                            "firma": "",
+                                            "lokalizacja": "Rzeszów / Podkarpacie",
+                                            "wynagrodzenie": "Sprawdź w ofercie",
+                                            "zrodlo": "Rzeszowiak",
+                                            "link": wyczysc_link(link)
+                                        })
+                    else:
+                        debug["rzeszowiak_info"] = "przekierowal_na_glowna"
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
