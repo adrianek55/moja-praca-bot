@@ -296,7 +296,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
 
-    # 8. Brzozowskie.pl (Oferty pracy Sanok - wszystkie z głównej listy)
+    # 8. Brzozowskie.pl (Oferty pracy Sanok)
     try:
         url_brz = "https://brzozowskie.pl"
         r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
@@ -316,8 +316,7 @@ def pobierz_wszystko():
                         karta = karta.parent
                         if not karta:
                             break
-                        tekst_k = karta.get_text(" ", strip=True).lower()
-                        if "oferty pracy" in tekst_k and "dodane" in tekst_k:
+                        if "oferty pracy" in karta.get_text(" ", strip=True).lower():
                             jest_oferta_pracy = True
                             break
                     if jest_oferta_pracy:
