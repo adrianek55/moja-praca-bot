@@ -264,7 +264,29 @@ def pobierz_wszystko():
                                         })
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
-
+# 7. PUP Sanok (Centralna Baza Ofert Pracy - kanał RSS dla powiatu sanockiego, kod TERYT 1817)
+    try:
+        rss_pup = "https://praca.gov.pl"
+        r = cffi_requests.get(rss_pup, impersonate="chrome", timeout=15)
+        debug["pupsanok"] = r.status_code
+        if r.status_code == 200 and "<item>" in r.text:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for item in soup.find_all("item"):
+                title_tag = item.find("title")
+                link_tag = item.find("link")
+                tytul = title_tag.get_text(strip=True) if title_tag else ""
+                link = link_tag.get_text(strip=True) if link_tag and link_tag.get_text(strip=True) else (link_tag.next_sibling.strip() if link_tag and link_tag.next_sibling else "")
+                if tytul and link and "praca.gov.pl" in link:
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "Powiatowy Urząd Pracy",
+                        "lokalizacja": "Sanok / powiat sanocki",
+                        "wynagrodzenie": "Wg oferty PUP",
+                        "zrodlo": "PUP Sanok",
+                        "link": wyczysc_link(link)
+                    })
+    except Exception as e:
+        debug["pupsanok_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
