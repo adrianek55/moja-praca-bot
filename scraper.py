@@ -265,13 +265,13 @@ def pobierz_wszystko():
         r = cffi_requests.get(url_rzeszowiak, impersonate="chrome", timeout=15)
         debug["rzeszowiak_status"] = r.status_code
         if r.status_code == 200:
-            # Rzeszowiak używa kodowania ISO-8859-2, wymuszamy poprawne polskie znaki
             r.encoding = "iso-8859-2"
             soup = BeautifulSoup(r.text, "html.parser")
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if re.search(r"-\d{7,}\.html$", href) and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
+                # Rzeszowiak ma linki typu /Tytul-ogloszenia-55336414.html (unikamy linków kategorii z '308001')
+                if href.endswith(".html") and re.search(r"-\d{5,8}\.html$", href) and "308001" not in href and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
                     link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl/{href}"
                     oferty.append({
                         "tytul": tytul[:120],
