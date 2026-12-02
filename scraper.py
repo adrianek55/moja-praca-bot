@@ -272,16 +272,19 @@ def pobierz_wszystko():
         debug["aplikuj"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            for li in soup.find_all("li"):
-                tekst_kafelka = li.get_text(" ", strip=True).lower()
-                if any(kraj in tekst_kafelka for kraj in ["holandia", "niemcy", "francja", "€", "euro"]):
-                    continue
-                h3 = li.find("h3")
-                a = h3.find("a", href=True) if h3 else None
+            for h3 in soup.find_all("h3"):
+                a = h3.find("a", href=True)
+                if not a:
+                    a = h3.find_parent("a", href=True)
                 if a:
                     href = a.get("href", "")
                     tytul = h3.get_text(" ", strip=True)
-                    if "/oferta/" in href and len(tytul) > 4:
+                    # Sprawdzamy otoczenie nagłówka h3 pod kątem wyjazdów za granicę
+                    kafelek = h3.find_parent(["li", "article", "div"])
+                    tekst_kafelka = kafelek.get_text(" ", strip=True).lower() if kafelek else tytul.lower()
+                    if any(kraj in tekst_kafelka for kraj in ["holandia", "niemcy", "francja", "€", "euro"]):
+                        continue
+                    if "/praca/" in href and len(tytul) > 4 and not any(z in tytul.lower() for z in ZAKAZANE):
                         link = href if href.startswith("http") else f"https://aplikuj.pl{href}"
                         oferty.append({
                             "tytul": tytul[:120],
