@@ -296,45 +296,39 @@ def pobierz_wszystko():
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
 
-    # 8. Brzozowskie.pl (Oferty pracy Sanok)
+    # 8. Brzozowskie.pl (Oferty pracy Sanok - podwójna weryfikacja)
 try:
-    # Wchodzimy bezpośrednio w podkategorię „Oferty pracy”, zamiast na stronę główną
     url_brz = "https://brzozowskie.pl"
     r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
     debug["brzozowskie"] = r.status_code
     if r.status_code == 200:
         soup = BeautifulSoup(r.text, "html.parser")
-        dodane_linki = set()  # Zabezpieczenie przed duplikatami (zdjęcie + tytuł mają ten sam link)
+        dodane_linki = set()
 
         for a in soup.find_all("a", href=True):
             href = a.get("href", "").strip()
             if "/oferta/" in href:
-                link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
-                link = wyczysc_link(link)
-
+                link = wyczysc_link(href if href.startswith("http") else f"https://brzozowskie.pl{href}")
                 if link in dodane_linki:
                     continue
 
                 naglowek = a.find(["h2", "h3", "h4"])
                 tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
-
-                # Pomijamy puste linki lub linki ze samych zdjęć bez tekstu
                 if len(tytul) < 5 or "oferty pracy" in tytul.lower():
                     continue
 
-                # Szukamy kontenera karty ogłoszenia, aby sprawdzić miejscowość
+                # Sprawdzamy kontener karty: musi mieć "sanok" ORAZ oznaczenie kategorii "oferty pracy"
                 karta = a
-                tekst_karty = ""
+                jest_praca_sanok = False
                 for _ in range(5):
                     if karta.parent:
                         karta = karta.parent
-                        tekst_karty = karta.get_text(" ", strip=True).lower()
-                        # Zatrzymujemy się, gdy złapiemy całą kartę (zawiera datę lub lokalizację)
-                        if "sanok" in tekst_karty or "brzozów" in tekst_karty or "krosno" in tekst_karty:
+                        tekst = karta.get_text(" ", strip=True).lower()
+                        if "oferty pracy" in tekst and "sanok" in tekst:
+                            jest_praca_sanok = True
                             break
 
-                # Filtrujemy wyłącznie oferty z Sanoka (usuń ten warunek, jeśli chcesz cały region)
-                if "sanok" in tekst_karty:
+                if jest_praca_sanok:
                     dodane_linki.add(link)
                     oferty.append({
                         "tytul": tytul[:120],
