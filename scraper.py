@@ -345,13 +345,17 @@ def pobierz_wszystko():
         "blad": bledy_zapisu
     }
 
+import threading
+
 @app.route("/")
 def home():
     return "Scraper dziala!"
 
 @app.route("/scrape")
 def run_scrape():
-    return pobierz_wszystko()
+    watek = threading.Thread(target=pobierz_wszystko)
+    watek.start()
+    return "OK - uruchomiono w tle", 200
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
