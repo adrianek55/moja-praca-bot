@@ -149,7 +149,6 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
-
     # 3. Lento.pl
     try:
         r = cffi_requests.get("https://lento.pl", impersonate="chrome", timeout=15)
@@ -266,17 +265,15 @@ def pobierz_wszystko():
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
 
-    
-# 7. Aplikuj.pl (Sanok i okolice - bez wyjazdów za granicę)
+    # 7. Aplikuj.pl (Sanok i okolice - bez wyjazdów za granicę)
     try:
-        url_aplikuj = "https://www.aplikuj.pl/praca/sanok"
+        url_aplikuj = "https://aplikuj.pl"
         r = cffi_requests.get(url_aplikuj, impersonate="chrome", timeout=15)
         debug["aplikuj"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
             for li in soup.find_all("li"):
                 tekst_kafelka = li.get_text(" ", strip=True).lower()
-                # Pomijamy wyjazdy za granicę (Holandia, Niemcy, Francja, Euro)
                 if any(kraj in tekst_kafelka for kraj in ["holandia", "niemcy", "francja", "€", "euro"]):
                     continue
                 h3 = li.find("h3")
@@ -285,7 +282,7 @@ def pobierz_wszystko():
                     href = a.get("href", "")
                     tytul = h3.get_text(" ", strip=True)
                     if "/oferta/" in href and len(tytul) > 4:
-                        link = href if href.startswith("http") else f"https://www.aplikuj.pl{href}"
+                        link = href if href.startswith("http") else f"https://aplikuj.pl{href}"
                         oferty.append({
                             "tytul": tytul[:120],
                             "firma": "",
@@ -296,6 +293,7 @@ def pobierz_wszystko():
                         })
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
+
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
