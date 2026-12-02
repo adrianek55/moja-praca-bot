@@ -237,7 +237,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 7. Rzeszowiak.pl
+    # 7. Rzeszowiak.pl (wymusza czy_czysta_oferta - zero śmieci z innych kategorii)
     try:
         urls_rz = [
             "https://rzeszowiak.pl",
@@ -256,18 +256,17 @@ def pobierz_wszystko():
                         kontener = a.find_parent(["div", "td", "tr", "li"])
                         tytul = ""
                         if kontener:
-                            # Szukamy wyłącznie w nagłówkach h1-h4 (pomijamy <b>/<strong>, w których siedzi cena)
                             naglowek = kontener.find(["h1", "h2", "h3", "h4"])
                             if naglowek:
                                 tytul = re.sub(r"^\d+\.\s*", "", naglowek.get_text(" ", strip=True))
                             else:
                                 for linia in kontener.get_text("\n").split("\n"):
                                     czysta = re.sub(r"^\d+\.\s*", "", linia.strip())
-                                    # Pomijamy linie z ceną (np. "25 zł", "cena:") oraz krótkie etykiety
                                     if len(czysta) > 6 and not re.match(r"^(cena\s*:?\s*)?\d[\d\s,.]*zł$", czysta.lower()):
                                         tytul = czysta
                                         break
-                        if tytul and not re.match(r"^\d[\d\s,.]*zł$", tytul.lower()) and not any(z in tytul.lower() for z in ZAKAZANE):
+                        # Wymuszamy czy_czysta_oferta(tytul) - bez słowa związanego z pracą nic nie przejdzie!
+                        if tytul and not re.match(r"^\d[\d\s,.]*zł$", tytul.lower()) and czy_czysta_oferta(tytul):
                             link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl/{href}"
                             oferty.append({
                                 "tytul": tytul[:120],
@@ -279,7 +278,6 @@ def pobierz_wszystko():
                             })
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
-
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
