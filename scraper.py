@@ -298,17 +298,19 @@ def pobierz_wszystko():
 
     # 8. Brzozowskie.pl (Oferty pracy Sanok)
     try:
-        url_brz = "https://brzozowskie.pl/?post_type=hp_listing&s=&_category=23&miejscowosc=119"
+        url_brz = "https://brzozowskie.pl"
         r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
         debug["brzozowskie"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
             for h4 in soup.find_all("h4"):
                 a = h4.find("a", href=True)
+                if not a:
+                    a = h4.find_parent("a", href=True)
                 if a:
                     href = a.get("href", "")
                     tytul = h4.get_text(" ", strip=True)
-                    if "/ogloszenie/" in href and len(tytul) > 4 and not any(z in tytul.lower() for z in ZAKAZANE):
+                    if "/listing/" in href and len(tytul) > 4 and not any(z in tytul.lower() for z in ZAKAZANE):
                         link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
                         oferty.append({
                             "tytul": tytul[:120],
