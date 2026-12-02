@@ -238,15 +238,17 @@ def pobierz_wszystko():
         debug["p24_err"] = str(e)[:100]
         # 7. Sanok24.pl (Ogłoszenia - Praca)
     try:
-        url_sanok24 = "https://sanok24.pl"
+        url_sanok24 = "https://sanok24.pl/ogloszenia/praca/"
         r = cffi_requests.get(url_sanok24, impersonate="chrome", timeout=15)
         debug["sanok24_status"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
-                tytul = a.get_text(" ", strip=True)
-                if re.search(r"/\d{4,}-", href) and len(tytul) > 8 and not any(z in tytul.lower() for z in ZAKAZANE):
+                # Na Sanok24 tytuł ogłoszenia często siedzi w nagłówku h3 wewnątrz linku
+                h3 = a.find("h3")
+                tytul = h3.get_text(" ", strip=True) if h3 else a.get_text(" ", strip=True)
+                if "/ogloszenie/" in href and re.search(r"/\d{4,}/?", href) and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
                     link = href if href.startswith("http") else f"https://sanok24.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -259,28 +261,34 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 8. Rzeszowiak.pl (Praca - Zatrudnię)
+    # 8. Rzeszowiak.pl (Praca - Zatrudnię oraz Zatrudnię dodatkowa)
     try:
-        url_rzeszowiak = "https://rzeszowiak.pl"
-        r = cffi_requests.get(url_rzeszowiak, impersonate="chrome", timeout=15)
-        debug["rzeszowiak_status"] = r.status_code
-        if r.status_code == 200:
-            r.encoding = "iso-8859-2"
-            soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                tytul = a.get_text(" ", strip=True)
-                # Rzeszowiak ma linki typu /Tytul-ogloszenia-55336414.html (unikamy linków kategorii z '308001')
-                if href.endswith(".html") and re.search(r"-\d{5,8}\.html$", href) and "308001" not in href and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
-                    link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl/{href}"
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Rzeszów / Podkarpacie",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Rzeszowiak",
-                        "link": wyczysc_link(link)
-                    })
+        urls_rzeszowiak = [
+            "https://www.rzeszowiak.pl/Praca-Zatrudnie-3040011155",
+            "https://www.rzeszowiak.pl/Praca-Zatrudnie---dodatkowa-1400011155"
+        ]
+        for url_rz in urls_rzeszowiak:
+            r = cffi_requests.get(url_rz, impersonate="chrome", timeout=15)
+            debug["rzeszowiak_status"] = r.status_code
+            if r.status_code == 200:
+                r.encoding = "iso-8859-2"
+                soup = BeautifulSoup(r.text, "html.parser")
+                for a in soup.find_all("a", href=True):
+                    href = a.get("href", "")
+                    tytul = a.get_text(" ", strip=True)
+                    # Ignorujemy przyciski nawigacji i linki kategorii, łapiemy konkretne ogłoszenia
+                    if tytul.lower() in ["+ rozwiń", "+ czytaj więcej", "zobacz", "następna »"]:
+                        continue
+                    if re.search(r"\d{6,}", href) and not any(x in href.lower() for x in ["3040011155", "1400011155", ".jpg", ".png", ".gif"]) and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
+                        link = href if href.startswith("http") else f"https://www.rzeszowiak.pl{href}" if href.startswith("/") else f"https://www.rzeszowiak.pl/{href}"
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Rzeszów / Podkarpacie",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Rzeszowiak",
+                            "link": wyczysc_link(link)
+                        })
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
