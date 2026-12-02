@@ -214,66 +214,28 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["esanok_err"] = str(e)
- # 6. PUP Sanok (Oferty Urzędu Pracy - powiat sanocki)
-    znaleziono_pup = False
+ # 6. Podkarpacie24.pl (Sanok / Bieszczady / region - ogłoszenia praca)
     try:
-        api_url = "https://praca.gov.pl"
-        payload = {
-            "miejscowosc": "Sanok",
-            "zasieg": 20,
-            "tylkoOfertyZUrzedowPracy": True
-        }
-        r = cffi_requests.post(
-            api_url,
-            json=payload,
-            impersonate="chrome",
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
-            timeout=15
-        )
-        if r.status_code == 200 and r.text.strip().startswith("{"):
-            data = r.json()
-            lista_ofert = data.get("content", []) or data.get("oferty", [])
-            for item in lista_ofert:
-                tytul = item.get("stanowisko") or item.get("tytul") or ""
-                oferta_id = item.get("id") or item.get("numerOferty") or ""
-                pracodawca = item.get("pracodawca") or ""
-                miejsce = item.get("miejscePracy") or "Sanok / powiat sanocki"
-                placa = item.get("wynagrodzenie") or "Wg stawki PUP"
-                if tytul and oferta_id:
-                    znaleziono_pup = True
+        url_p24 = "https://podkarpacie24.pl"
+        r = cffi_requests.get(url_p24, impersonate="chrome", timeout=15)
+        debug["p24_status"] = r.status_code
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                tytul = a.get_text(" ", strip=True)
+                if "/ogloszenia/" in href and re.search(r"/\d{4,}", href) and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
+                    link = href if href.startswith("http") else f"https://podkarpacie24.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
-                        "firma": str(pracodawca)[:100],
-                        "lokalizacja": str(miejsce)[:80],
-                        "wynagrodzenie": str(placa)[:80],
-                        "zrodlo": "PUP Sanok",
-                        "link": f"https://praca.gov.pl{oferta_id}"
+                        "firma": "",
+                        "lokalizacja": "Sanok / Podkarpacie",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Podkarpacie24",
+                        "link": wyczysc_link(link)
                     })
-    except Exception:
-        pass
-
-    # Zapasowe źródło HTML (Praca.pl - oferty PUP Sanok)
-    if not znaleziono_pup:
-        try:
-            r_fb = cffi_requests.get("https://praca.pl", impersonate="chrome", timeout=15)
-            debug["pupsanok_status"] = r_fb.status_code
-            if r_fb.status_code == 200:
-                soup = BeautifulSoup(r_fb.text, "html.parser")
-                for a in soup.find_all("a", href=True):
-                    href = a.get("href", "")
-                    tytul = a.get_text(" ", strip=True)
-                    if re.search(r"_\d+\.html$", href) and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
-                        link = href if href.startswith("http") else f"https://praca.pl{href}"
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok / powiat sanocki",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "PUP Sanok",
-                            "link": wyczysc_link(link)
-                        })
-        except Exception as e:
-            debug["pupsanok_err"] = str(e)[:100]
+    except Exception as e:
+        debug["p24_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
