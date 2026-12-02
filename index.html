@@ -10,6 +10,9 @@
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: #f1f5f9; color: #0f172a; padding-bottom: 30px; }
+    .manual-bar { background: #fef3c7; color: #92400e; font-size: 12px; padding: 8px 14px; border-bottom: 1px solid #fde68a; line-height: 1.5; }
+    .manual-bar strong { color: #78350f; }
+    .manual-bar a { color: #1d4ed8; font-weight: 600; text-decoration: underline; margin-right: 8px; white-space: nowrap; }
     header { background: #2563eb; color: white; padding: 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
     header h1 { margin: 0 0 10px 0; font-size: 20px; display: flex; justify-content: space-between; align-items: center; }
     .refresh-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 6px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; }
@@ -26,6 +29,14 @@
   </style>
 </head>
 <body>
+  <div class="manual-bar">
+    <strong>Sprawdź ręcznie (blokują automat):</strong>
+    <a href="https://olx.pl" target="_blank" rel="noopener">OLX.pl</a>
+    <a href="https://praca.pl" target="_blank" rel="noopener">Praca.pl</a>
+    <a href="https://jooble.org" target="_blank" rel="noopener">Jooble</a>
+    <a href="https://praca.gov.pl" target="_blank" rel="noopener">PUP Sanok (ePraca)</a>
+  </div>
+
   <header>
     <h1>
       <span>Oferty Pracy</span>
@@ -50,7 +61,7 @@
   </div>
 
   <script>
-    const SUPABASE_URL = "https://gkwchsygxuaqtxavhqzj.supabase.co";
+    const SUPABASE_URL = "https://supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_ws9szlQcE1R5-jdD1vrmWw_dJDOU3cr";
 
     let wszystkieOferty = [];
