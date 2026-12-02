@@ -149,6 +149,7 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
+
     # 3. Lento.pl
     try:
         r = cffi_requests.get("https://lento.pl", impersonate="chrome", timeout=15)
