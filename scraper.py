@@ -266,28 +266,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
 
-    # 7. Jooble.org (Sanok, Podkarpackie)
-    try:
-        url_jooble = "https://jooble.org"
-        r = cffi_requests.get(url_jooble, impersonate="chrome", timeout=15)
-        debug["jooble"] = r.status_code
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                tytul = a.get_text(" ", strip=True)
-                if ("/desc/" in href or "/away/" in href) and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
-                    link = href if href.startswith("http") else f"https://jooble.org{href}"
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok / okolice",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Jooble",
-                        "link": wyczysc_link(link)
-                    })
-    except Exception as e:
-        debug["jooble_err"] = str(e)[:100]
+    
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
