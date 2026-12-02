@@ -236,6 +236,53 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["p24_err"] = str(e)[:100]
+        # 7. Sanok24.pl (Ogłoszenia - Praca)
+    try:
+        url_sanok24 = "https://sanok24.pl"
+        r = cffi_requests.get(url_sanok24, impersonate="chrome", timeout=15)
+        debug["sanok24_status"] = r.status_code
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                tytul = a.get_text(" ", strip=True)
+                if re.search(r"/\d{4,}-", href) and len(tytul) > 8 and not any(z in tytul.lower() for z in ZAKAZANE):
+                    link = href if href.startswith("http") else f"https://sanok24.pl{href}"
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Sanok / okolice",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Sanok24",
+                        "link": wyczysc_link(link)
+                    })
+    except Exception as e:
+        debug["sanok24_err"] = str(e)[:100]
+
+    # 8. Rzeszowiak.pl (Praca - Zatrudnię)
+    try:
+        url_rzeszowiak = "https://rzeszowiak.pl"
+        r = cffi_requests.get(url_rzeszowiak, impersonate="chrome", timeout=15)
+        debug["rzeszowiak_status"] = r.status_code
+        if r.status_code == 200:
+            # Rzeszowiak używa kodowania ISO-8859-2, wymuszamy poprawne polskie znaki
+            r.encoding = "iso-8859-2"
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                tytul = a.get_text(" ", strip=True)
+                if re.search(r"-\d{7,}\.html$", href) and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
+                    link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl/{href}"
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Rzeszów / Podkarpacie",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Rzeszowiak",
+                        "link": wyczysc_link(link)
+                    })
+    except Exception as e:
+        debug["rzeszowiak_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
