@@ -237,7 +237,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 7. Rzeszowiak.pl (pobiera tytuł z kontenera ogłoszenia nad przyciskiem '+ czytaj więcej')
+    # 7. Rzeszowiak.pl
     try:
         urls_rz = [
             "https://rzeszowiak.pl",
@@ -252,20 +252,22 @@ def pobierz_wszystko():
                 for a in soup.find_all("a", href=True):
                     href = a.get("href", "")
                     tekst_linku = a.get_text(" ", strip=True).lower()
-                    # Szukamy linków prowadzących do treści ogłoszenia ('czytaj więcej')
                     if "czytaj" in tekst_linku and re.search(r"\d{6,}", href) and not any(x in href.lower() for x in ["3040011155", "1400011155"]):
-                        # Cofamy się do kontenera ogłoszenia, aby wyciągnąć właściwy tytuł
                         kontener = a.find_parent(["div", "td", "tr", "li"])
                         tytul = ""
                         if kontener:
-                            naglowek = kontener.find(["h1", "h2", "h3", "h4", "b", "strong"])
+                            # Szukamy wyłącznie w nagłówkach h1-h4 (pomijamy <b>/<strong>, w których siedzi cena)
+                            naglowek = kontener.find(["h1", "h2", "h3", "h4"])
                             if naglowek:
-                                tytul = naglowek.get_text(" ", strip=True)
+                                tytul = re.sub(r"^\d+\.\s*", "", naglowek.get_text(" ", strip=True))
                             else:
-                                linie = [l.strip() for l in kontener.get_text("\n").split("\n") if len(l.strip()) > 6]
-                                if linie:
-                                    tytul = re.sub(r"^\d+\.\s*", "", linie[0])
-                        if tytul and not any(z in tytul.lower() for z in ZAKAZANE):
+                                for linia in kontener.get_text("\n").split("\n"):
+                                    czysta = re.sub(r"^\d+\.\s*", "", linia.strip())
+                                    # Pomijamy linie z ceną (np. "25 zł", "cena:") oraz krótkie etykiety
+                                    if len(czysta) > 6 and not re.match(r"^(cena\s*:?\s*)?\d[\d\s,.]*zł$", czysta.lower()):
+                                        tytul = czysta
+                                        break
+                        if tytul and not re.match(r"^\d[\d\s,.]*zł$", tytul.lower()) and not any(z in tytul.lower() for z in ZAKAZANE):
                             link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl/{href}"
                             oferty.append({
                                 "tytul": tytul[:120],
