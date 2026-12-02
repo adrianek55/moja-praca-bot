@@ -296,6 +296,31 @@ def pobierz_wszystko():
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
 
+    # 8. Brzozowskie.pl (Oferty pracy Sanok)
+    try:
+        url_brz = "https://brzozowskie.pl/?post_type=hp_listing&s=&_category=23&miejscowosc=119"
+        r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
+        debug["brzozowskie"] = r.status_code
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for h4 in soup.find_all("h4"):
+                a = h4.find("a", href=True)
+                if a:
+                    href = a.get("href", "")
+                    tytul = h4.get_text(" ", strip=True)
+                    if "/ogloszenie/" in href and len(tytul) > 4 and not any(z in tytul.lower() for z in ZAKAZANE):
+                        link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Sanok",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Brzozowskie.pl",
+                            "link": wyczysc_link(link)
+                        })
+    except Exception as e:
+        debug["brzozowskie_err"] = str(e)[:100]
+
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
