@@ -264,7 +264,30 @@ def pobierz_wszystko():
                                         })
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
-
+# 7. OLX.pl (Praca Sanok +15 km)
+    try:
+        url_olx = "https://www.olx.pl/praca/sanok/?search%5Bdist%5D=15"
+        r = cffi_requests.get(url_olx, impersonate="chrome", timeout=15)
+        debug["olx"] = r.status_code
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                if "/oferta/praca/" in href:
+                    h4 = a.find(["h4", "h6"])
+                    tytul = h4.get_text(" ", strip=True) if h4 else a.get_text(" ", strip=True)
+                    if len(tytul) > 4 and not any(z in tytul.lower() for z in ZAKAZANE):
+                        link = href if href.startswith("http") else f"https://www.olx.pl{href}"
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Sanok (+15 km)",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "OLX",
+                            "link": wyczysc_link(link)
+                        })
+    except Exception as e:
+        debug["olx_err"] = str(e)[:100]
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
