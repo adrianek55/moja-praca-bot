@@ -124,16 +124,18 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pracujpl_err"] = str(e)
 
-    # 2. Krosno24.pl
+    # 2. Krosno24.pl (Tylko dział Praca)
     try:
-        r = cffi_requests.get("https://krosno24.pl", impersonate="chrome", timeout=15)
+        url_krosno = "https://krosno24.pl"
+        r = cffi_requests.get(url_krosno, impersonate="chrome", timeout=15)
         debug["krosno24_status"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                if "anonse/" in href and re.search(r"\d{4,}", href) and len(tytul) > 6:
+                # Sprawdzamy ściśle czy link należy do kategorii /anonse/praca/ i nie zawiera słów zakazanych
+                if "/anonse/praca/" in href and re.search(r"\d{4,}", href) and len(tytul) > 6 and not any(z in tytul.lower() for z in ZAKAZANE):
                     link = href if href.startswith("http") else f"https://krosno24.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
@@ -144,7 +146,7 @@ def pobierz_wszystko():
                         "link": wyczysc_link(link)
                     })
     except Exception as e:
-        debug["krosno24_err"] = str(e)
+        debug["krosno24_err"] = str(e)[:100]
 
     # 3. Lento.pl
     try:
