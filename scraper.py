@@ -296,11 +296,17 @@ def pobierz_wszystko():
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
 
-    # 8. Brzozowskie.pl (Oferty pracy Sanok - podwójna weryfikacja)
+    # 8. Brzozowskie.pl (Oferty pracy Sanok - bezpieczna wersja pod Render)
 try:
     url_brz = "https://brzozowskie.pl"
-    r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
+    # Dodajemy nagłówki udające polską przeglądarkę
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept-Language": "pl-PL,pl;q=0.9"
+    }
+    r = cffi_requests.get(url_brz, headers=headers, impersonate="chrome", timeout=15)
     debug["brzozowskie"] = r.status_code
+    
     if r.status_code == 200:
         soup = BeautifulSoup(r.text, "html.parser")
         dodane_linki = set()
@@ -317,13 +323,16 @@ try:
                 if len(tytul) < 5 or "oferty pracy" in tytul.lower():
                     continue
 
-                # Sprawdzamy kontener karty: musi mieć "sanok" ORAZ oznaczenie kategorii "oferty pracy"
+                # Szukamy TYLKO bezpośredniego kafelka ogłoszenia (maks. 2-3 poziomy w górę)
                 karta = a
                 jest_praca_sanok = False
-                for _ in range(5):
+                for _ in range(3):
                     if karta.parent:
                         karta = karta.parent
                         tekst = karta.get_text(" ", strip=True).lower()
+                        # Zabezpieczenie: jeśli tekst jest za długi, znaczy że wyszliśmy poza kafelek ogłoszenia
+                        if len(tekst) > 350:
+                            break
                         if "oferty pracy" in tekst and "sanok" in tekst:
                             jest_praca_sanok = True
                             break
