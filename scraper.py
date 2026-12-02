@@ -303,14 +303,12 @@ def pobierz_wszystko():
         debug["brzozowskie"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            for h4 in soup.find_all("h4"):
-                a = h4.find("a", href=True)
-                if not a:
-                    a = h4.find_parent("a", href=True)
-                if a:
-                    href = a.get("href", "").strip()
-                    tytul = h4.get_text(" ", strip=True)
-                    if "/oferta/" in href and czy_czysta_oferta(tytul):
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "").strip()
+                if "/oferta/" in href:
+                    naglowek = a.find(["h2", "h3", "h4"])
+                    tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
+                    if czy_czysta_oferta(tytul):
                         link = href if href.startswith("http") else f"https://brzozowskie.pl{href}"
                         oferty.append({
                             "tytul": tytul[:120],
