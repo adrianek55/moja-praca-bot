@@ -264,9 +264,10 @@ def pobierz_wszystko():
                                         })
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
-# 7. Jooble.org (Sanok, Podkarpackie)
+
+    # 7. Jooble.org (Sanok, Podkarpackie)
     try:
-        url_jooble = "https://pl.jooble.org/SearchResult?loc=9&rgns=Sanok%2C%20Podkarpackie"
+        url_jooble = "https://jooble.org"
         r = cffi_requests.get(url_jooble, impersonate="chrome", timeout=15)
         debug["jooble"] = r.status_code
         if r.status_code == 200:
@@ -274,9 +275,8 @@ def pobierz_wszystko():
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
-                # Na Jooble linki do ofert mają w adresie '/desc/' lub '/away/'
                 if ("/desc/" in href or "/away/" in href) and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
-                    link = href if href.startswith("http") else f"https://pl.jooble.org{href}"
+                    link = href if href.startswith("http") else f"https://jooble.org{href}"
                     oferty.append({
                         "tytul": tytul[:120],
                         "firma": "",
@@ -287,6 +287,7 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["jooble_err"] = str(e)[:100]
+
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
