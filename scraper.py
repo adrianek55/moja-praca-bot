@@ -237,7 +237,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 7. Rzeszowiak.pl (wyciąga tytuł i weryfikuje bezpośrednio z URL ogłoszenia)
+    # 7. Rzeszowiak.pl (łapie zarówno linki względne bez '/', jak i pełne adresy URL)
     try:
         urls_rz = [
             "https://rzeszowiak.pl",
@@ -249,15 +249,14 @@ def pobierz_wszystko():
             if r.status_code == 200:
                 soup = BeautifulSoup(r.text, "html.parser")
                 for a in soup.find_all("a", href=True):
-                    href = a.get("href", "")
-                    # Dokładny format: /slug-tytulu-55332243 (bez .html, kończy się 8-cyfrowym ID ogłoszenia)
-                    m = re.search(r"/([a-z0-9-]+)-(\d{7,9})$", href.lower())
+                    href = a.get("href", "").strip()
+                    # Dopasowujemy linki ogłoszeń niezależnie czy zaczynają się od '/' czy od nazwy
+                    m = re.search(r"(?:^|/)([a-z0-9-]+)-(\d{7,9})$", href.lower())
                     if m and not any(x in href for x in ["3040011155", "1400011155"]):
                         slug = m.group(1)
-                        # Zamieniamy myślniki z URL na czytelny tytuł z wielką literą
                         tytul = slug.replace("-", " ").strip().capitalize()
                         if czy_czysta_oferta(tytul):
-                            link = href if href.startswith("http") else f"https://www.rzeszowiak.pl{href}" if href.startswith("/") else f"https://www.rzeszowiak.pl/{href}"
+                            link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl/{href}"
                             oferty.append({
                                 "tytul": tytul[:120],
                                 "firma": "",
