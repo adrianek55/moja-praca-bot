@@ -89,13 +89,12 @@ def pobierz_wszystko():
     oferty = []
     debug = {}
 
-    # 1. Pracuj.pl (Sanok +20 km - pobiera komplet 22 ofert z strony)
+    # 1. Pracuj.pl (Sanok +20 km)
     try:
-        r = cffi_requests.get("https://www.pracuj.pl/praca/sanok;wp?rd=20", impersonate="chrome", timeout=15)
+        r = cffi_requests.get("https://pracuj.pl", impersonate="chrome", timeout=15)
         debug["pracujpl"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            # Szukamy wszystkich nagłówków h2 z tytułami ofert na liście Pracuj.pl
             for h2 in soup.find_all("h2"):
                 a = h2.find("a", href=True)
                 if not a:
@@ -104,7 +103,7 @@ def pobierz_wszystko():
                     href = a.get("href", "")
                     tytul = h2.get_text(" ", strip=True)
                     if ",oferta," in href and len(tytul) > 4:
-                        link = href if href.startswith("http") else f"https://www.pracuj.pl{href}"
+                        link = href if href.startswith("http") else f"https://pracuj.pl{href}"
                         oferty.append({
                             "tytul": tytul[:120],
                             "firma": "",
@@ -113,12 +112,11 @@ def pobierz_wszystko():
                             "zrodlo": "Pracuj.pl",
                             "link": wyczysc_link(link)
                         })
-            # Zapasowo sprawdzamy również wszystkie linki z ',oferta,' w kodzie strony
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 tytul = a.get_text(" ", strip=True)
                 if ",oferta," in href and len(tytul) > 5 and tytul.lower() not in ["aplikuj szybko", "zobacz ofertę"]:
-                    link = href if href.startswith("http") else f"https://www.pracuj.pl{href}"
+                    link = href if href.startswith("http") else f"https://pracuj.pl{href}"
                     oferty.append({
                         "tytul": tytul[:120],
                         "firma": "",
@@ -151,7 +149,6 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
-
     # 3. Lento.pl
     try:
         r = cffi_requests.get("https://lento.pl", impersonate="chrome", timeout=15)
@@ -173,29 +170,8 @@ def pobierz_wszystko():
                     })
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
-    # 4. Gratka.pl
-    try:
-        r = cffi_requests.get("https://gratka.pl", impersonate="chrome", timeout=15)
-        debug["gratka"] = r.status_code
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                tytul = a.get_text(" ", strip=True)
-                if "/praca/" in href and re.search(r"ob[-/]\d+", href) and czy_czysta_oferta(tytul):
-                    link = href if href.startswith("http") else f"https://gratka.pl{href}"
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Podkarpackie",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Gratka.pl",
-                        "link": wyczysc_link(link)
-                    })
-    except Exception as e:
-        debug["gratka_err"] = str(e)[:100]
 
-    # 5. eSanok.pl
+    # 4. eSanok.pl
     try:
         r = cffi_requests.get("https://esanok.pl", impersonate="chrome", timeout=15)
         debug["esanok"] = r.status_code
@@ -218,7 +194,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["esanok_err"] = str(e)[:100]
 
-    # 6. Sanok24.pl
+    # 5. Sanok24.pl
     try:
         r = cffi_requests.get("https://sanok24.pl", impersonate="chrome", timeout=15)
         debug["sanok24"] = r.status_code
@@ -241,7 +217,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
 
-    # 7. Rzeszowiak.pl (sprawdza nagłówek listy 'Sortuj wg' występujący tylko w podkategoriach)
+    # 6. Rzeszowiak.pl
     try:
         sesja_rz = cffi_requests.Session(impersonate="chrome")
         r_start = sesja_rz.get("https://rzeszowiak.pl", timeout=15)
@@ -264,7 +240,6 @@ def pobierz_wszystko():
                 )
                 if r.status_code == 200:
                     r.encoding = "iso-8859-2"
-                    # 'Sortuj wg' pojawia się TYLKO na liście ogłoszeń danej kategorii (nigdy na stronie głównej)
                     if "Sortuj wg" in r.text:
                         tresc_listy = r.text.split("Sortuj wg", 1)[-1]
                         soup_lista = BeautifulSoup(tresc_listy, "html.parser")
@@ -287,10 +262,9 @@ def pobierz_wszystko():
                                             "zrodlo": "Rzeszowiak",
                                             "link": wyczysc_link(link)
                                         })
-                    else:
-                        debug["rzeszowiak_info"] = "brak_sortuj_wg"
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
+
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
