@@ -237,8 +237,8 @@ def pobierz_wszystko():
         debug["rzeszowiak"] = r.status_code
         if r.status_code == 200:
             r.encoding = "iso-8859-2"
-            if "Praca &gt Zatrudnię" in r.text:
-                tresc_listy = r.text.split("Praca > Zatrudnię", 1)[1]
+            if "szukany tekst :" in r.text:
+                tresc_listy = r.text.split("szukany tekst :", 1)[1]
             else:
                 tresc_listy = r.text
             tresc_listy = tresc_listy.split("Strona 1 z", 1)[0]
@@ -249,7 +249,12 @@ def pobierz_wszystko():
                 href = a.get("href", "").strip()
                 tekst_linku = a.get_text(" ", strip=True)
 
-                if not tekst_linku or "czytaj" in tekst_linku.lower() or "rozwiń" in tekst_linku.lower():
+                if (
+                    not tekst_linku
+                    or tekst_linku.endswith("...")
+                    or "czytaj" in tekst_linku.lower()
+                    or "rozwiń" in tekst_linku.lower()
+                ):
                     continue
 
                 if re.search(r"-\d{7,9}(?:\.html)?$", href.lower()) and "praca-zatrudnie" not in href.lower():
