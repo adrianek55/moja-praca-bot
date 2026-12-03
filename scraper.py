@@ -128,7 +128,7 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pracujpl_err"] = str(e)[:100]
 
-                # 2. Krosno24.pl
+                    # 2. Krosno24.pl
     try:
         s = chr(47)
         domena_k24 = f"https:{s}{s}krosno24.pl"
@@ -144,42 +144,44 @@ def pobierz_wszystko():
         if r.status_code == 200:
             soup_k24 = BeautifulSoup(r.text, "html.parser")
             linie = [l.strip() for l in soup_k24.get_text("\n").split("\n") if l.strip()]
-
-            for idx, l in enumerate(linie):
-                if "Operator Maszyn" in l or "1590632" in l:
-                    print(f"KROSNO24 LINIE [{idx}]: {linie[max(0, idx-3):idx+20]}", flush=True)
-                    break
-
             dodane_linki_k24 = set()
+
             for i, linia in enumerate(linie):
-                m = re.search(r"anonse.(\d{5,})", linia)
-                if not m:
+                # Szukamy dołu ogłoszenia: "Ogłoszenie nr 1590632 | ..."
+                m_nr = re.search(r"Ogłoszenie nr\s*(\d+)", linia)
+                if not m_nr:
                     continue
 
-                numer_ogl = m.group(1)
+                numer_ogl = m_nr.group(1)
                 czysty_link = wyczysc_link(f"{domena_k24}{s}anonse{s}{numer_ogl}")
                 if czysty_link in dodane_linki_k24:
                     continue
 
-                tytul = ""
-                for j in range(i - 1, max(-1, i - 150), -1):
-                    if linie[j] == "OGŁOSZENIE WYRÓŻNIONE" and j + 1 < i:
-                        tytul = linie[j + 1]
+                # Cofamy się w górę do początku tego konkretnego ogłoszenia
+                start_idx = 0
+                for j in range(i - 1, -1, -1):
+                    if linie[j].startswith("ważne od:") or "wpisz numer strony, do której chcesz przejść" in linie[j]:
+                        start_idx = j + 1
                         break
-                    if linie[j].startswith("ważne od:") and j + 1 < i:
-                        kandydat = linie[j + 1]
-                        if kandydat != "OGŁOSZENIE WYRÓŻNIONE":
-                            tytul = kandydat
-                            break
 
-                wynagrodzenie = "Sprawdź w ofercie"
-                for j in range(i - 1, max(-1, i - 150), -1):
-                    if linie[j].startswith("Cena:"):
-                        kwota = linie[j].replace("Cena:", "").strip()
-                        if kwota and kwota not in ["0", "1", "123"]:
-                            wynagrodzenie = f"{kwota} zł"
+                blok = linie[start_idx:i]
+                if not blok:
+                    continue
+
+                # Pierwsza linia w bloku (inna niż "OGŁOSZENIE WYRÓŻNIONE") to dokładny tytuł
+                tytul = ""
+                for element in blok:
+                    if element != "OGŁOSZENIE WYRÓŻNIONE":
+                        tytul = element
                         break
-                    if linie[j].startswith("ważne od:"):
+
+                # Szukamy kwoty zaraz po elemencie "Cena:"
+                wynagrodzenie = "Sprawdź w ofercie"
+                for k, element in enumerate(blok):
+                    if element == "Cena:" and k + 1 < len(blok):
+                        kwota = blok[k + 1].strip()
+                        if kwota and kwota not in ["0", "1", "123"]:
+                            wynagrodzenie = f"{kwota} zł" if kwota.replace(" ", "").isdigit() else kwota
                         break
 
                 if tytul and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
@@ -196,6 +198,7 @@ def pobierz_wszystko():
 
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
+
 
     # 3. Lento.pl (Sanok +15 km - przez r.jina.ai, poprawione dopasowanie linków)
     try:
