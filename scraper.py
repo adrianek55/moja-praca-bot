@@ -128,39 +128,39 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pracujpl_err"] = str(e)[:100]
 
-            # 2. Krosno24.pl
+                # 2. Krosno24.pl
     try:
+        s = chr(47)
+        domena_k24 = f"https:{s}{s}krosno24.pl"
         sesja_k24 = cffi_requests.Session(impersonate="chrome")
-        sesja_k24.get("https://krosno24.pl", timeout=15)
-        url_k24 = "https://krosno24.pl/anonse/kategoria/37?strona=1"
+        sesja_k24.get(f"{domena_k24}{s}", timeout=15)
+        url_k24 = f"{domena_k24}{s}anonse{s}kategoria{s}37?strona=1"
         r = sesja_k24.get(
             url_k24,
-            headers={"Referer": "https://krosno24.pl"},
+            headers={"Referer": f"{domena_k24}{s}"},
             timeout=15
         )
         debug["krosno24"] = r.status_code
         if r.status_code == 200:
             soup_k24 = BeautifulSoup(r.text, "html.parser")
             linie = [l.strip() for l in soup_k24.get_text("\n").split("\n") if l.strip()]
-            dodane_linki_k24 = set()
-                        for idx, l in enumerate(linie):
+
+            for idx, l in enumerate(linie):
                 if "Operator Maszyn" in l or "1590632" in l:
-                    print(f"KROSNO24 LINIE [{idx}]: {linie[max(0, idx-3):idx+15]}", flush=True)
+                    print(f"KROSNO24 LINIE [{idx}]: {linie[max(0, idx-3):idx+20]}", flush=True)
                     break
 
-
+            dodane_linki_k24 = set()
             for i, linia in enumerate(linie):
-                # Łapie każdy format: https://krosno24.pl/anonse/1590632, http://www..., /anonse/1590632
-                m = re.search(r"anonse/(\d{5,})", linia)
+                m = re.search(r"anonse.(\d{5,})", linia)
                 if not m:
                     continue
 
                 numer_ogl = m.group(1)
-                czysty_link = wyczysc_link(f"https://krosno24.pl/anonse/{numer_ogl}")
+                czysty_link = wyczysc_link(f"{domena_k24}{s}anonse{s}{numer_ogl}")
                 if czysty_link in dodane_linki_k24:
                     continue
 
-                # Cofamy się do 150 linii w górę (opisy na Krosno24 bywają bardzo długie)
                 tytul = ""
                 for j in range(i - 1, max(-1, i - 150), -1):
                     if linie[j] == "OGŁOSZENIE WYRÓŻNIONE" and j + 1 < i:
@@ -196,8 +196,6 @@ def pobierz_wszystko():
 
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
-
-
 
     # 3. Lento.pl (Sanok +15 km - przez r.jina.ai, poprawione dopasowanie linków)
     try:
