@@ -225,26 +225,19 @@ def pobierz_wszystko():
         debug["sanok24_err"] = str(e)[:100]
 
     # 6. Rzeszowiak.pl
+    # 6. Rzeszowiak.pl
     try:
         sesja_rz = cffi_requests.Session(impersonate="chrome")
-        r_start = sesja_rz.get("https://rzeszowiak.pl", timeout=15)
-        debug["rzeszowiak"] = r_start.status_code
-        if r_start.status_code == 200:
-            r_start.encoding = "iso-8859-2"
-            soup_start = BeautifulSoup(r_start.text, "html.parser")
-            url_zatrudnie = ""
-            for a in soup_start.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                if "praca-zatrudnie-" in href.lower() and "dodatkowa" not in href.lower():
-                    url_zatrudnie = href if href.startswith("http") else f"https://rzeszowiak.pl/{href.lstrip('/')}"
-                    break
-    
-            if url_zatrudnie:
-                r = sesja_rz.get(
-                    url_zatrudnie,
-                    headers={"Referer": "https://rzeszowiak.pl"},
-                    timeout=15
-                )
+        url_zatrudnie = "https://rzeszowiak.pl"
+        r = sesja_rz.get(
+            url_zatrudnie,
+            headers={"Referer": "https://rzeszowiak.pl"},
+            timeout=15
+        )
+        debug["rzeszowiak"] = r.status_code
+        if r.status_code == 200:
+            r.encoding = "iso-8859-2"
+            if "Sortuj wg" in r.text:
                 if r.status_code == 200:
                     r.encoding = "iso-8859-2"
                     if "Sortuj wg" in r.text:
