@@ -143,6 +143,11 @@ def pobierz_wszystko():
             soup_k24 = BeautifulSoup(r.text, "html.parser")
             linie = [l.strip() for l in soup_k24.get_text("\n").split("\n") if l.strip()]
             dodane_linki_k24 = set()
+                        for idx, l in enumerate(linie):
+                if "Operator Maszyn" in l or "1590632" in l:
+                    print(f"KROSNO24 LINIE [{idx}]: {linie[max(0, idx-3):idx+15]}", flush=True)
+                    break
+
 
             for i, linia in enumerate(linie):
                 # Łapie każdy format: https://krosno24.pl/anonse/1590632, http://www..., /anonse/1590632
