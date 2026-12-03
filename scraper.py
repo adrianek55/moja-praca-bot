@@ -237,7 +237,7 @@ def pobierz_wszystko():
         debug["rzeszowiak"] = r.status_code
         if r.status_code == 200:
             r.encoding = "iso-8859-2"
-            if "Praca > Zatrudnię" in r.text:
+            if "Praca &gt Zatrudnię" in r.text:
                 tresc_listy = r.text.split("Praca > Zatrudnię", 1)[1]
             else:
                 tresc_listy = r.text
