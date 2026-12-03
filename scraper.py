@@ -228,7 +228,7 @@ def pobierz_wszystko():
     try:
         sesja_rz = cffi_requests.Session(impersonate="chrome")
         sesja_rz.get("https://rzeszowiak.pl", timeout=15)
-        url_zatrudnie = "https://rzeszowiak.plPraca-Zatrudnie-3040011151"
+        url_zatrudnie = "https://rzeszowiak.pl/Praca-Zatrudnie-3040011151"
         r = sesja_rz.get(
             url_zatrudnie,
             headers={"Referer": "https://rzeszowiak.pl"},
