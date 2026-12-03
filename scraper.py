@@ -128,11 +128,11 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pracujpl_err"] = str(e)[:100]
 
-        # 2. Krosno24.pl
+            # 2. Krosno24.pl
     try:
         sesja_k24 = cffi_requests.Session(impersonate="chrome")
         sesja_k24.get("https://krosno24.pl", timeout=15)
-        url_k24 = "https://krosno24.pl/anonse/kategoria/37?strona=1"
+        url_k24 = "https://krosno24.planonse/kategoria/37?strona=1"
         r = sesja_k24.get(
             url_k24,
             headers={"Referer": "https://krosno24.pl"},
@@ -141,24 +141,23 @@ def pobierz_wszystko():
         debug["krosno24"] = r.status_code
         if r.status_code == 200:
             soup_k24 = BeautifulSoup(r.text, "html.parser")
-            surowy_tekst = " ".join(soup_k24.get_text().split())
-            print(f"KROSNO24 SUROWY TEKST: {surowy_tekst[:400]}", flush=True)
-            print(f"KROSNO24 CZY JEST 'anonse/1': {'anonse/1' in r.text}", flush=True)
-
             linie = [l.strip() for l in soup_k24.get_text("\n").split("\n") if l.strip()]
             dodane_linki_k24 = set()
 
             for i, linia in enumerate(linie):
-                m = re.search(r"(https?://krosno24\.pl/anonse/\d+)", linia)
+                # Łapie każdy format: https://krosno24.planonse/1590632, http://www..., /anonse/1590632
+                m = re.search(r"anonse/(\d{5,})", linia)
                 if not m:
                     continue
 
-                czysty_link = wyczysc_link(m.group(1))
+                numer_ogl = m.group(1)
+                czysty_link = wyczysc_link(f"https://krosno24.planonse/{numer_ogl}")
                 if czysty_link in dodane_linki_k24:
                     continue
 
+                # Cofamy się do 150 linii w górę (opisy na Krosno24 bywają bardzo długie)
                 tytul = ""
-                for j in range(i - 1, max(-1, i - 60), -1):
+                for j in range(i - 1, max(-1, i - 150), -1):
                     if linie[j] == "OGŁOSZENIE WYRÓŻNIONE" and j + 1 < i:
                         tytul = linie[j + 1]
                         break
@@ -169,7 +168,7 @@ def pobierz_wszystko():
                             break
 
                 wynagrodzenie = "Sprawdź w ofercie"
-                for j in range(i - 1, max(-1, i - 60), -1):
+                for j in range(i - 1, max(-1, i - 150), -1):
                     if linie[j].startswith("Cena:"):
                         kwota = linie[j].replace("Cena:", "").strip()
                         if kwota and kwota not in ["0", "1", "123"]:
@@ -192,6 +191,7 @@ def pobierz_wszystko():
 
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
+
 
 
     # 3. Lento.pl (Sanok +15 km - przez r.jina.ai, poprawione dopasowanie linków)
