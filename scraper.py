@@ -347,16 +347,17 @@ def pobierz_wszystko():
 
 import threading
 
+def uruchom_w_tle():
+    wynik = pobierz_wszystko()
+    print("=== RAPORT SCRAPOWANIA ===", flush=True)
+    print(json.dumps(wynik, ensure_ascii=False), flush=True)
+
 @app.route("/")
 def home():
     return "Scraper dziala!"
 
 @app.route("/scrape")
 def run_scrape():
-    watek = threading.Thread(target=pobierz_wszystko)
+    watek = threading.Thread(target=uruchom_w_tle)
     watek.start()
     return "OK - uruchomiono w tle", 200
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
