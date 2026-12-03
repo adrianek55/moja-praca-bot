@@ -225,52 +225,66 @@ def pobierz_wszystko():
         debug["sanok24_err"] = str(e)[:100]
 
     # 6. Rzeszowiak.pl
-    try:
-        sesja_rz = cffi_requests.Session(impersonate="chrome")
-        r_start = sesja_rz.get("https://rzeszowiak.pl", timeout=15)
-        debug["rzeszowiak"] = r_start.status_code
-        if r_start.status_code == 200:
-            r_start.encoding = "iso-8859-2"
-            soup_start = BeautifulSoup(r_start.text, "html.parser")
-            url_zatrudnie = ""
-            for a in soup_start.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                if "praca-zatrudnie-" in href.lower() and "dodatkowa" not in href.lower():
-                    url_zatrudnie = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl{href}"
-                    break
+try:
+    sesja_rz = cffi_requests.Session(impersonate="chrome")
+    r_start = sesja_rz.get("https://rzeszowiak.pl", timeout=15)
+    debug["rzeszowiak"] = r_start.status_code
+    if r_start.status_code == 200:
+        r_start.encoding = "iso-8859-2"
+        soup_start = BeautifulSoup(r_start.text, "html.parser")
+        url_zatrudnie = ""
+        for a in soup_start.find_all("a", href=True):
+            href = a.get("href", "").strip()
+            if "praca-zatrudnie-" in href.lower() and "dodatkowa" not in href.lower():
+                url_zatrudnie = href if href.startswith("http") else f"https://rzeszowiak.pl{href.lstrip('/')}"
+                break
 
-            if url_zatrudnie:
-                r = sesja_rz.get(
-                    url_zatrudnie,
-                    headers={"Referer": "https://rzeszowiak.pl"},
-                    timeout=15
-                )
-                if r.status_code == 200:
-                    r.encoding = "iso-8859-2"
-                    if "Sortuj wg" in r.text:
-                        tresc_listy = r.text.split("Sortuj wg", 1)[-1]
-                        soup_lista = BeautifulSoup(tresc_listy, "html.parser")
+        if url_zatrudnie:
+            r = sesja_rz.get(
+                url_zatrudnie,
+                headers={"Referer": "https://rzeszowiak.pl"},
+                timeout=15
+            )
+            if r.status_code == 200:
+                r.encoding = "iso-8859-2"
+                if "Sortuj wg" in r.text:
+                    tresc_listy = r.text.split("Sortuj wg", 1)[-1]
+                    # Odetnij stopkę, żeby nie łapać linków z dołu strony
+                    tresc_listy = tresc_listy.split("Strona 1 z", 1)[0]
+                    soup_lista = BeautifulSoup(tresc_listy, "html.parser")
 
-                        for a in soup_lista.find_all("a", href=True):
-                            href = a.get("href", "").strip()
-                            tekst_linku = a.get_text(" ", strip=True).lower()
-                            if "czytaj" in tekst_linku:
-                                m = re.search(r"(?:^|/)([a-z0-9-]+)-(\d{7,9})$", href.lower())
-                                if m:
-                                    slug = m.group(1)
-                                    tytul = slug.replace("-", " ").strip().capitalize()
-                                    if len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
-                                        link = href if href.startswith("http") else f"https://rzeszowiak.pl{href}" if href.startswith("/") else f"https://rzeszowiak.pl{href}"
-                                        oferty.append({
-                                            "tytul": tytul[:120],
-                                            "firma": "",
-                                            "lokalizacja": "Rzeszów / Podkarpacie",
-                                            "wynagrodzenie": "Sprawdź w ofercie",
-                                            "zrodlo": "Rzeszowiak",
-                                            "link": wyczysc_link(link)
-                                        })
-    except Exception as e:
-        debug["rzeszowiak_err"] = str(e)[:100]
+                    dodane_linki = set()
+                    for a in soup_lista.find_all("a", href=True):
+                        href = a.get("href", "").strip()
+                        tekst_linku = a.get_text(" ", strip=True)
+                        
+                        # Pomijamy przyciski techniczne ("+ rozwiń", "+ czytaj więcej") i puste linki (obrazki)
+                        if not tekst_linku or "czytaj" in tekst_linku.lower() or "rozwiń" in tekst_linku.lower():
+                            continue
+
+                        # Linki do ogłoszeń na Rzeszowiaku mają ID ogłoszenia (7-9 cyfr) w adresie
+                        if re.search(r"-\d{7,9}(?:\.html)?$", href.lower()):
+                            link = href if href.startswith("http") else f"https://rzeszowiak.pl{href.lstrip('/')}"
+                            czysty_link = wyczysc_link(link)
+                            
+                            if czysty_link in dodane_linki:
+                                continue
+                            
+                            # Usuwamy numer porządkowy z początku tytułu (np. "1. ", "2. ")
+                            tytul = re.sub(r"^\d+\.\s*", "", tekst_linku).strip()
+                            
+                            if len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
+                                dodane_linki.add(czysty_link)
+                                oferty.append({
+                                    "tytul": tytul[:120],
+                                    "firma": "",
+                                    "lokalizacja": "Rzeszów / Podkarpacie",
+                                    "wynagrodzenie": "Sprawdź w ofercie",
+                                    "zrodlo": "Rzeszowiak",
+                                    "link": czysty_link
+                                })
+except Exception as e:
+    debug["rzeszowiak_err"] = str(e)[:100]
 
     # 7. Aplikuj.pl (Sanok i okolice - bez wyjazdów za granicę)
     try:
