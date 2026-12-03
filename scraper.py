@@ -283,6 +283,7 @@ def pobierz_wszystko():
                                         "zrodlo": "Rzeszowiak",
                                         "link": czysty_link
                                     })
+                                    print(f"RZESZOWIAK POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
 
