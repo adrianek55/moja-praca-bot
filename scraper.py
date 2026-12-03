@@ -132,7 +132,7 @@ def pobierz_wszystko():
     try:
         sesja_k24 = cffi_requests.Session(impersonate="chrome")
         sesja_k24.get("https://krosno24.pl", timeout=15)
-        url_k24 = "https://krosno24.planonse/kategoria/37?strona=1"
+        url_k24 = "https://krosno24.pl/anonse/kategoria/37?strona=1"
         r = sesja_k24.get(
             url_k24,
             headers={"Referer": "https://krosno24.pl"},
