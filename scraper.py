@@ -136,7 +136,7 @@ def pobierz_wszystko():
         sesja_k24.get(f"{domena_k24}{s}", timeout=15)
         dodane_linki_k24 = set()
 
-        for nr_strony in:
+        for nr_strony in range(1, 4):
             url_k24 = f"{domena_k24}{s}anonse{s}kategoria{s}37?strona={nr_strony}"
             r = sesja_k24.get(
                 url_k24,
