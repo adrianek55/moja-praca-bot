@@ -225,7 +225,7 @@ def pobierz_wszystko():
         debug["sanok24_err"] = str(e)[:100]
 
     # 6. Rzeszowiak.pl
-try:
+    try:
     sesja_rz = cffi_requests.Session(impersonate="chrome")
     r_start = sesja_rz.get("https://rzeszowiak.pl", timeout=15)
     debug["rzeszowiak"] = r_start.status_code
@@ -283,7 +283,7 @@ try:
                                     "zrodlo": "Rzeszowiak",
                                     "link": czysty_link
                                 })
-except Exception as e:
+    except Exception as e:
     debug["rzeszowiak_err"] = str(e)[:100]
 
     # 7. Aplikuj.pl (Sanok i okolice - bez wyjazdów za granicę)
