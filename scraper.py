@@ -236,7 +236,7 @@ def pobierz_wszystko():
             for a in soup_start.find_all("a", href=True):
                 href = a.get("href", "").strip()
                 if "praca-zatrudnie-" in href.lower() and "dodatkowa" not in href.lower():
-                    url_zatrudnie = href if href.startswith("http") else f"https://rzeszowiak.pl{href.lstrip('/')}"
+                    url_zatrudnie = href if href.startswith("http") else f"https://rzeszowiak.pl/{href.lstrip('/')}"
                     break
     
             if url_zatrudnie:
@@ -264,7 +264,7 @@ def pobierz_wszystko():
     
                             # Linki do ogłoszeń na Rzeszowiaku mają ID ogłoszenia (7-9 cyfr) w adresie
                             if re.search(r"-\d{7,9}(?:\.html)?$", href.lower()):
-                                link = href if href.startswith("http") else f"https://rzeszowiak.pl{href.lstrip('/')}"
+                                link = href if href.startswith("http") else f"https://rzeszowiak.pl/{href.lstrip('/')}"
                                 czysty_link = wyczysc_link(link)
                                 
                                 if czysty_link in dodane_linki:
