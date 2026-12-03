@@ -284,7 +284,7 @@ def pobierz_wszystko():
                                         "link": czysty_link
                                     })
     except Exception as e:
-    debug["rzeszowiak_err"] = str(e)[:100]
+        debug["rzeszowiak_err"] = str(e)[:100]
 
     # 7. Aplikuj.pl (Sanok i okolice - bez wyjazdów za granicę)
     try:
