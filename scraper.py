@@ -227,11 +227,11 @@ def pobierz_wszystko():
     # 6. Rzeszowiak.pl
     try:
         sesja_rz = cffi_requests.Session(impersonate="chrome")
-        sesja_rz.get("https://rzeszowiak.pl", timeout=15)
-        url_zatrudnie = "https://rzeszowiak.pl/Praca-Zatrudnie-3040011151"
+        sesja_rz.get("https://www.rzeszowiak.pl/", timeout=15)
+        url_zatrudnie = "https://www.rzeszowiak.pl/Praca-Zatrudnie-3040011151"
         r = sesja_rz.get(
             url_zatrudnie,
-            headers={"Referer": "https://rzeszowiak.pl"},
+            headers={"Referer": "https://www.rzeszowiak.pl/"},
             timeout=15
         )
         debug["rzeszowiak"] = r.status_code
@@ -249,7 +249,7 @@ def pobierz_wszystko():
                     continue
 
                 if re.search(r"-\d{7,9}(?:\.html)?$", href.lower()) and "praca-zatrudnie" not in href.lower():
-                    link = href if href.startswith("http") else f"https://rzeszowiak.pl{href.lstrip('/')}"
+                    link = href if href.startswith("http") else f"https://www.rzeszowiak.pl/{href.lstrip('/')}"
                     czysty_link = wyczysc_link(link)
 
                     if czysty_link in dodane_linki:
