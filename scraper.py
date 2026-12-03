@@ -130,23 +130,52 @@ def pobierz_wszystko():
 
     # 2. Krosno24.pl
     try:
-        r = cffi_requests.get("https://krosno24.pl", impersonate="chrome", timeout=15)
+        sesja_k24 = cffi_requests.Session(impersonate="chrome")
+        sesja_k24.get("https://krosno24.pl/", timeout=15)
+        url_k24 = "https://krosno24.pl/anonse/kategoria/37?strona=1"
+        r = sesja_k24.get(
+            url_k24,
+            headers={"Referer": "https://krosno24.pl/"},
+            timeout=15
+        )
         debug["krosno24"] = r.status_code
         if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                tytul = a.get_text(" ", strip=True)
-                if "/anonse/praca/" in href and re.search(r"\d{4,}", href) and czy_czysta_oferta(tytul):
-                    link = href if href.startswith("http") else f"https://krosno24.pl{href}"
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Krosno / okolice",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Krosno24",
-                        "link": wyczysc_link(link)
-                    })
+            soup_k24 = BeautifulSoup(r.text, "html.parser")
+            dodane_linki_k24 = set()
+
+            for a in soup_k24.find_all("a", href=True):
+                href = a.get("href", "").strip()
+                tekst_linku = a.get_text(" ", strip=True)
+
+                # Wykluczamy puste linki i przyciski nawigacyjne/akcji
+                if (
+                    not tekst_linku
+                    or len(tekst_linku) <= 5
+                    or any(w in tekst_linku.lower() for w in ["pokaż całość", "wyślij", "drukuj", "zgłoś", "link"])
+                ):
+                    continue
+
+                # Linki do konkretnych ogłoszeń na Krosno24 mają wzorzec /anonse/<7_cyfr>
+                if re.search(r"/anonse/\d{5,}$", href) or re.search(r"/anonse/praca/.*\d{4,}", href):
+                    link = href if href.startswith("http") else f"https://krosno24.pl/{href.lstrip('/')}"
+                    czysty_link = wyczysc_link(link)
+
+                    if czysty_link in dodane_linki_k24:
+                        continue
+
+                    tytul = tekst_linku.strip()
+
+                    if not any(z in tytul.lower() for z in ZAKAZANE):
+                        dodane_linki_k24.add(czysty_link)
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Krosno / okolice",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Krosno24",
+                            "link": czysty_link
+                        })
+                        print(f"KROSNO24 POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
 
