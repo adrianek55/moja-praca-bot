@@ -128,25 +128,27 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pracujpl_err"] = str(e)[:100]
 
-    # 2. Krosno24.pl
+        # 2. Krosno24.pl
     try:
         sesja_k24 = cffi_requests.Session(impersonate="chrome")
-        sesja_k24.get("https://krosno24.pl/", timeout=15)
-        url_k24 = "https://krosno24.pl/anonse/kategoria/37?strona=1"
+        sesja_k24.get("https://krosno24.pl", timeout=15)
+        url_k24 = "https://krosno24.planonse/kategoria/37?strona=1"
         r = sesja_k24.get(
             url_k24,
-            headers={"Referer": "https://krosno24.pl/"},
+            headers={"Referer": "https://krosno24.pl"},
             timeout=15
         )
         debug["krosno24"] = r.status_code
         if r.status_code == 200:
             soup_k24 = BeautifulSoup(r.text, "html.parser")
-            # Pobieramy czysty tekst strony linia po linii, bo tytuły nie są w tagach <a>
+            surowy_tekst = " ".join(soup_k24.get_text().split())
+            print(f"KROSNO24 SUROWY TEKST: {surowy_tekst[:400]}", flush=True)
+            print(f"KROSNO24 CZY JEST 'anonse/1': {'anonse/1' in r.text}", flush=True)
+
             linie = [l.strip() for l in soup_k24.get_text("\n").split("\n") if l.strip()]
             dodane_linki_k24 = set()
 
             for i, linia in enumerate(linie):
-                # Szukamy linii z bezpośrednim linkiem do ogłoszenia
                 m = re.search(r"(https?://krosno24\.pl/anonse/\d+)", linia)
                 if not m:
                     continue
@@ -155,20 +157,17 @@ def pobierz_wszystko():
                 if czysty_link in dodane_linki_k24:
                     continue
 
-                # Cofamy się w górę od linku, żeby znaleźć tytuł ogłoszenia (leży tuż pod "OGŁOSZENIE WYRÓŻNIONE" lub na początku bloku)
                 tytul = ""
                 for j in range(i - 1, max(-1, i - 60), -1):
                     if linie[j] == "OGŁOSZENIE WYRÓŻNIONE" and j + 1 < i:
                         tytul = linie[j + 1]
                         break
-                    # Zabezpieczenie dla zwykłych ogłoszeń (bez etykiety wyróżnione), które zaczynają się po dacie ważności poprzedniego
                     if linie[j].startswith("ważne od:") and j + 1 < i:
                         kandydat = linie[j + 1]
                         if kandydat != "OGŁOSZENIE WYRÓŻNIONE":
                             tytul = kandydat
                             break
 
-                # Wyciągamy też cenę/wynagrodzenie, jeśli jest podana w bloku
                 wynagrodzenie = "Sprawdź w ofercie"
                 for j in range(i - 1, max(-1, i - 60), -1):
                     if linie[j].startswith("Cena:"):
@@ -193,6 +192,7 @@ def pobierz_wszystko():
 
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
+
 
     # 3. Lento.pl (Sanok +15 km - przez r.jina.ai, poprawione dopasowanie linków)
     try:
