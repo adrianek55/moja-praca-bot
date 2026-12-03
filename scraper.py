@@ -141,41 +141,56 @@ def pobierz_wszystko():
         debug["krosno24"] = r.status_code
         if r.status_code == 200:
             soup_k24 = BeautifulSoup(r.text, "html.parser")
+            # Pobieramy czysty tekst strony linia po linii, bo tytuły nie są w tagach <a>
+            linie = [l.strip() for l in soup_k24.get_text("\n").split("\n") if l.strip()]
             dodane_linki_k24 = set()
 
-            for a in soup_k24.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                tekst_linku = a.get_text(" ", strip=True)
-
-                # Wykluczamy puste linki i przyciski nawigacyjne/akcji
-                if (
-                    not tekst_linku
-                    or len(tekst_linku) <= 5
-                    or any(w in tekst_linku.lower() for w in ["pokaż całość", "wyślij", "drukuj", "zgłoś", "link"])
-                ):
+            for i, linia in enumerate(linie):
+                # Szukamy linii z bezpośrednim linkiem do ogłoszenia
+                m = re.search(r"(https?://krosno24\.pl/anonse/\d+)", linia)
+                if not m:
                     continue
 
-                # Linki do konkretnych ogłoszeń na Krosno24 mają wzorzec /anonse/<7_cyfr>
-                if re.search(r"/anonse/\d{5,}$", href) or re.search(r"/anonse/praca/.*\d{4,}", href):
-                    link = href if href.startswith("http") else f"https://krosno24.pl/{href.lstrip('/')}"
-                    czysty_link = wyczysc_link(link)
+                czysty_link = wyczysc_link(m.group(1))
+                if czysty_link in dodane_linki_k24:
+                    continue
 
-                    if czysty_link in dodane_linki_k24:
-                        continue
+                # Cofamy się w górę od linku, żeby znaleźć tytuł ogłoszenia (leży tuż pod "OGŁOSZENIE WYRÓŻNIONE" lub na początku bloku)
+                tytul = ""
+                for j in range(i - 1, max(-1, i - 60), -1):
+                    if linie[j] == "OGŁOSZENIE WYRÓŻNIONE" and j + 1 < i:
+                        tytul = linie[j + 1]
+                        break
+                    # Zabezpieczenie dla zwykłych ogłoszeń (bez etykiety wyróżnione), które zaczynają się po dacie ważności poprzedniego
+                    if linie[j].startswith("ważne od:") and j + 1 < i:
+                        kandydat = linie[j + 1]
+                        if kandydat != "OGŁOSZENIE WYRÓŻNIONE":
+                            tytul = kandydat
+                            break
 
-                    tytul = tekst_linku.strip()
+                # Wyciągamy też cenę/wynagrodzenie, jeśli jest podana w bloku
+                wynagrodzenie = "Sprawdź w ofercie"
+                for j in range(i - 1, max(-1, i - 60), -1):
+                    if linie[j].startswith("Cena:"):
+                        kwota = linie[j].replace("Cena:", "").strip()
+                        if kwota and kwota not in ["0", "1", "123"]:
+                            wynagrodzenie = f"{kwota} zł"
+                        break
+                    if linie[j].startswith("ważne od:"):
+                        break
 
-                    if not any(z in tytul.lower() for z in ZAKAZANE):
-                        dodane_linki_k24.add(czysty_link)
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Krosno / okolice",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Krosno24",
-                            "link": czysty_link
-                        })
-                        print(f"KROSNO24 POBRANO: {tytul} -> {czysty_link}", flush=True)
+                if tytul and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
+                    dodane_linki_k24.add(czysty_link)
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Krosno / okolice",
+                        "wynagrodzenie": wynagrodzenie,
+                        "zrodlo": "Krosno24",
+                        "link": czysty_link
+                    })
+                    print(f"KROSNO24 POBRANO: {tytul} ({wynagrodzenie}) -> {czysty_link}", flush=True)
+
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
 
