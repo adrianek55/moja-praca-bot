@@ -128,26 +128,29 @@ def pobierz_wszystko():
     except Exception as e:
         debug["pracujpl_err"] = str(e)[:100]
 
-                    # 2. Krosno24.pl
+                        # 2. Krosno24.pl
     try:
         s = chr(47)
         domena_k24 = f"https:{s}{s}krosno24.pl"
         sesja_k24 = cffi_requests.Session(impersonate="chrome")
         sesja_k24.get(f"{domena_k24}{s}", timeout=15)
-        url_k24 = f"{domena_k24}{s}anonse{s}kategoria{s}37?strona=1"
-        r = sesja_k24.get(
-            url_k24,
-            headers={"Referer": f"{domena_k24}{s}"},
-            timeout=15
-        )
-        debug["krosno24"] = r.status_code
-        if r.status_code == 200:
+        dodane_linki_k24 = set()
+
+        for nr_strony in:
+            url_k24 = f"{domena_k24}{s}anonse{s}kategoria{s}37?strona={nr_strony}"
+            r = sesja_k24.get(
+                url_k24,
+                headers={"Referer": f"{domena_k24}{s}"},
+                timeout=15
+            )
+            debug["krosno24"] = r.status_code
+            if r.status_code != 200:
+                continue
+
             soup_k24 = BeautifulSoup(r.text, "html.parser")
             linie = [l.strip() for l in soup_k24.get_text("\n").split("\n") if l.strip()]
-            dodane_linki_k24 = set()
 
             for i, linia in enumerate(linie):
-                # Szukamy dołu ogłoszenia: "Ogłoszenie nr 1590632 | ..."
                 m_nr = re.search(r"Ogłoszenie nr\s*(\d+)", linia)
                 if not m_nr:
                     continue
@@ -157,7 +160,6 @@ def pobierz_wszystko():
                 if czysty_link in dodane_linki_k24:
                     continue
 
-                # Cofamy się w górę do początku tego konkretnego ogłoszenia
                 start_idx = 0
                 for j in range(i - 1, -1, -1):
                     if linie[j].startswith("ważne od:") or "wpisz numer strony, do której chcesz przejść" in linie[j]:
@@ -168,14 +170,12 @@ def pobierz_wszystko():
                 if not blok:
                     continue
 
-                # Pierwsza linia w bloku (inna niż "OGŁOSZENIE WYRÓŻNIONE") to dokładny tytuł
                 tytul = ""
                 for element in blok:
                     if element != "OGŁOSZENIE WYRÓŻNIONE":
                         tytul = element
                         break
 
-                # Szukamy kwoty zaraz po elemencie "Cena:"
                 wynagrodzenie = "Sprawdź w ofercie"
                 for k, element in enumerate(blok):
                     if element == "Cena:" and k + 1 < len(blok):
@@ -194,7 +194,7 @@ def pobierz_wszystko():
                         "zrodlo": "Krosno24",
                         "link": czysty_link
                     })
-                    print(f"KROSNO24 POBRANO: {tytul} ({wynagrodzenie}) -> {czysty_link}", flush=True)
+                    print(f"KROSNO24 [str.{nr_strony}] POBRANO: {tytul} ({wynagrodzenie}) -> {czysty_link}", flush=True)
 
     except Exception as e:
         debug["krosno24_err"] = str(e)[:100]
