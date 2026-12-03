@@ -132,7 +132,7 @@ def pobierz_wszystko():
     try:
         sesja_k24 = cffi_requests.Session(impersonate="chrome")
         sesja_k24.get("https://krosno24.pl", timeout=15)
-        url_k24 = "https://krosno24.planonse/kategoria/37?strona=1"
+        url_k24 = "https://krosno24.pl/anonse/kategoria/37?strona=1"
         r = sesja_k24.get(
             url_k24,
             headers={"Referer": "https://krosno24.pl"},
@@ -145,13 +145,13 @@ def pobierz_wszystko():
             dodane_linki_k24 = set()
 
             for i, linia in enumerate(linie):
-                # Łapie każdy format: https://krosno24.planonse/1590632, http://www..., /anonse/1590632
+                # Łapie każdy format: https://krosno24.pl/anonse/1590632, http://www..., /anonse/1590632
                 m = re.search(r"anonse/(\d{5,})", linia)
                 if not m:
                     continue
 
                 numer_ogl = m.group(1)
-                czysty_link = wyczysc_link(f"https://krosno24.planonse/{numer_ogl}")
+                czysty_link = wyczysc_link(f"https://krosno24.pl/anonse/{numer_ogl}")
                 if czysty_link in dodane_linki_k24:
                     continue
 
