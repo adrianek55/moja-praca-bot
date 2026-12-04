@@ -566,6 +566,66 @@ def pobierz_wszystko():
         except Exception as e:
             debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
 
+    # 9. OptiJob.pl (Oferty pracy dorywczej - Podkarpackie)
+    try:
+        strona_opti = 1
+        dodane_opti = set()
+        while True:
+            url_opti = f"https://www.optijob.pl/oferty-pracy/1/9/{strona_opti}"
+            r = cffi_requests.get(url_opti, impersonate="chrome", timeout=15)
+            debug[f"optijob_p{strona_opti}"] = r.status_code
+
+            if r.status_code != 200:
+                break
+
+            soup = BeautifulSoup(r.text, "html.parser")
+            znalezione_na_stronie = 0
+
+            for tr in soup.find_all("tr"):
+                komorki = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+                # Wiersz z ofertą ma 5 kolumn: [Id, Tytuł, Termin, Dostępność, Typ]
+                if len(komorki) < 5:
+                    continue
+
+                oferta_id = komorki[0]
+                if not oferta_id.isdigit() or oferta_id in dodane_opti:
+                    continue
+
+                tytul = komorki[1]
+                termin = komorki[2]
+                dostepnosc = komorki[3]
+                typ = komorki[4]
+
+                # Pomijamy oferty, na które nie ma już miejsc (opcjonalnie można usunąć ten warunek)
+                if "niedostępne" in dostepnosc.lower() or "zakończone" in dostepnosc.lower():
+                    continue
+
+                dodane_opti.add(oferta_id)
+                znalezione_na_stronie += 1
+
+                # Wyciągamy nazwę miasta z tytułu (np. "Inwentaryzacja Rzeszów Krasne...")
+                lokalizacja = "Podkarpackie"
+                for miasto in ["Sanok", "Brzozów", "Krosno", "Rzeszów", "Jasło", "Lesko", "Ustrzyki"]:
+                    if miasto.lower() in tytul.lower():
+                        lokalizacja = miasto
+                        break
+
+                oferty.append({
+                    "tytul": f"{tytul} ({typ})"[:120],
+                    "firma": "OptiJob (Benefit Solutions)",
+                    "lokalizacja": lokalizacja,
+                    "wynagrodzenie": f"Termin: {termin}",
+                    "zrodlo": "OptiJob.pl",
+                    "link": f"https://optijob.pl{oferta_id}"
+                })
+
+            if znalezione_na_stronie == 0:
+                break
+
+            strona_opti += 1
+
+    except Exception as e:
+        debug["optijob_err"] = str(e)[:100]
 
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
