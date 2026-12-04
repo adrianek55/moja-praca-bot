@@ -581,7 +581,7 @@ def pobierz_wszystko():
         strona_opti = 1
         dodane_opti = set()
         while True:
-            url_opti = f"https://optijob.ploferty-pracy/1/9/{strona_opti}"
+            url_opti = f"https://optijob.pl/oferty-pracy/1/9/{strona_opti}"
             r = sesja_opti.get(url_opti, headers=naglowki_opti, timeout=15)
             debug[f"optijob_p{strona_opti}"] = r.status_code
 
@@ -623,7 +623,7 @@ def pobierz_wszystko():
                     "lokalizacja": lokalizacja,
                     "wynagrodzenie": f"Termin: {termin}",
                     "zrodlo": "OptiJob.pl",
-                    "link": f"https://optijob.ploferty-pracy/1/9/1#oferta-{oferta_id}"
+                    "link": f"https://optijob.pl/oferty-pracy/1/9/1#oferta-{oferta_id}"
                 })
 
             if znalezione_na_stronie == 0:
