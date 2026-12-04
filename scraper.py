@@ -505,66 +505,67 @@ def pobierz_wszystko():
 
 
 
-    # 8. Brzozowskie.pl (Oferty pracy Sanok i Brzozów)
+        # 8. Brzozowskie.pl (Oferty pracy Sanok i Brzozów)
     miasta_brzozowskie = [
-    {"nazwa": "Sanok", "id": "119"},
-    {"nazwa": "Brzozów", "id": "103"}
-]
+        {"nazwa": "Sanok", "id": "119"},
+        {"nazwa": "Brzozów", "id": "103"}
+    ]
 
     dodane_brz = set()  # Wspólny zbiór linków, aby uniknąć duplikatów
 
     for miasto in miasta_brzozowskie:
-    try:
-        strona = 1
-        while True:
-            url_brz = (
-                f"https://brzozowskie.pl/?post_type=hp_listing&s="
-                f"&_category=23&miejscowosc={miasto['id']}&paged={strona}"
-            )
-            r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
-            debug[f"brzozowskie_{miasto['nazwa']}_p{strona}"] = r.status_code
-            
-            if r.status_code != 200:
-                break
+        try:
+            strona = 1
+            while True:
+                url_brz = (
+                    f"https://brzozowskie.pl/?post_type=hp_listing&s="
+                    f"&_category=23&miejscowosc={miasto['id']}&paged={strona}"
+                )
+                r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
+                debug[f"brzozowskie_{miasto['nazwa']}_p{strona}"] = r.status_code
+                
+                if r.status_code != 200:
+                    break
 
-            soup = BeautifulSoup(r.text, "html.parser")
-            znalezione_na_stronie = 0
+                soup = BeautifulSoup(r.text, "html.parser")
+                znalezione_na_stronie = 0
 
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                if "/oferta/" not in href:
-                    continue
-                
-                link = wyczysc_link(href if href.startswith("http") else f"https://brzozowskie.pl{href}")
-                if link in dodane_brz:
-                    continue
-                
-                naglowek = a.find(["h2", "h3", "h4"])
-                tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
-                
-                if len(tytul) < 5 or "oferty pracy" in tytul.lower():
-                    continue
-                
-                dodane_brz.add(link)
-                znalezione_na_stronie += 1
-                
-                oferty.append({
-                    "tytul": tytul[:120],
-                    "firma": "",
-                    "lokalizacja": miasto["nazwa"],
-                    "wynagrodzenie": "Sprawdź w ofercie",
-                    "zrodlo": "Brzozowskie.pl",
-                    "link": link
-                })
+                for a in soup.find_all("a", href=True):
+                    href = a.get("href", "").strip()
+                    if "/oferta/" not in href:
+                        continue
+                    
+                    link = wyczysc_link(href if href.startswith("http") else f"https://brzozowskie.pl{href}")
+                    if link in dodane_brz:
+                        continue
+                    
+                    naglowek = a.find(["h2", "h3", "h4"])
+                    tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
+                    
+                    if len(tytul) < 5 or "oferty pracy" in tytul.lower():
+                        continue
+                    
+                    dodane_brz.add(link)
+                    znalezione_na_stronie += 1
+                    
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": miasto["nazwa"],
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Brzozowskie.pl",
+                        "link": link
+                    })
 
-            # Jeśli na bieżącej podstronie nie było żadnych nowych ofert, kończymy przeglądanie miasta
-            if znalezione_na_stronie == 0:
-                break
-                
-            strona += 1
+                # Jeśli na bieżącej podstronie nie było żadnych nowych ofert, kończymy przeglądanie miasta
+                if znalezione_na_stronie == 0:
+                    break
+                    
+                strona += 1
 
-    except Exception as e:
-        debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
+        except Exception as e:
+            debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
+
 
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
