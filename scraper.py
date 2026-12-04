@@ -242,7 +242,7 @@ def pobierz_wszystko():
         debug["krosno24_err"] = str(e)[:100]
 
 
-    # 3. Lento.pl (Sanok +15 km - przez r.jina.ai, poprawione dopasowanie linków)
+    # 3. Lento.pl (Sanok +15 km - przez r.jina.ai)
     try:
         url_lento = "https://jina.ai"
         r = cffi_requests.get(url_lento, timeout=25)
@@ -250,26 +250,32 @@ def pobierz_wszystko():
 
         if r.status_code == 200:
             dodane_lento = set()
-            # Łapiemy dowolny link zawierający .html na lento.pl (niezależnie od parametrów po .html)
+            # Łapiemy dowolny link zawierający .html na lento.pl
             for tytul, link in re.findall(r'(?<!!)\[([^\]]+)\]\((https?://[^)\s]*lento\.pl/[^)\s]+\.html[^)\s]*)\)', r.text):
                 tytul = re.sub(r'\s+', ' ', tytul).strip()
-                link = wyczysc_link(link)
-                # Pomijamy linki nawigacyjne (np. "Dam pracę", "Szukam pracy") oraz za krótkie
-                if link in dodane_lento or not czy_czysta_oferta(tytul) or len(tytul) < 8:
+                czysty_link = wyczysc_link(link)
+
+                # Pomijamy linki kategorii/nawigacyjne (np. /praca/dam-prace.html) oraz duplikaty
+                if "/praca/" in czysty_link or czysty_link in dodane_lento:
                     continue
-                if tytul.lower() in ["dam pracę", "szukam pracy", "praca", "sanok", "pokaż więcej"]:
+                if not czy_czysta_oferta(tytul) or len(tytul) < 6:
                     continue
-                dodane_lento.add(link)
+                if tytul.lower() in ["dam pracę", "szukam pracy", "praca", "sanok", "pokaż więcej", "zobacz więcej"]:
+                    continue
+
+                dodane_lento.add(czysty_link)
                 oferty.append({
                     "tytul": tytul[:120],
                     "firma": "",
-                    "lokalizacja": "Sanok / okolice",
+                    "lokalizacja": "Sanok (+15 km)",
                     "wynagrodzenie": "Sprawdź w ofercie",
                     "zrodlo": "Lento.pl",
-                    "link": link
+                    "link": czysty_link
                 })
+                print(f"LENTO POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
+
 
             # 4. eSanok.pl
     try:
