@@ -110,7 +110,7 @@ def pobierz_wszystko():
                     queries = data.get("props", {}).get("pageProps", {}).get("dehydratedState", {}).get("queries", [])
                     for q in queries:
                         state_data = q.get("state", {}).get("data") if isinstance(q, dict) else None
-offers = state_data.get("groupedOffers", []) if isinstance(state_data, dict) else []
+                        offers = state_data.get("groupedOffers", []) if isinstance(state_data, dict) else []
                         for offer in offers:
                             tytul = offer.get("jobTitle", "").strip()
                             firma = offer.get("companyName", "").strip()
