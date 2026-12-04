@@ -83,7 +83,7 @@
         if (czystyKlucz.startsWith("eyJ")) {
           naglowki["Authorization"] = `Bearer ${czystyKlucz}`;
         }
-        const res = await fetch(`${czystyUrl}/rest/v1/oferty?select=*&order=dodano.desc&limit=150`, {
+        const res = await fetch(`${czystyUrl}/rest/v1/oferty?select=*&order=dodano.desc&limit=1000`, {
           headers: naglowki,
           cache: "no-store"
         });
