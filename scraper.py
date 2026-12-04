@@ -270,26 +270,42 @@ def pobierz_wszystko():
 
     # 5. Sanok24.pl
     try:
-        r = cffi_requests.get("https://sanok24.pl", impersonate="chrome", timeout=15)
+        r = cffi_requests.get("https://sanok24.pl/ogloszenia/praca/", impersonate="chrome", timeout=15)
         debug["sanok24"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
+            pobrane_id_s24 = set()
+            
             for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
+                href = a.get("href", "").strip()
+                m = re.search(r"/ogloszenie/(?:[a-z]+/)?(\d{4,})", href)
+                if not m:
+                    continue
+
+                ogloszenie_id = m.group(1)
+                if ogloszenie_id in pobrane_id_s24:
+                    continue
+
                 h3 = a.find("h3")
                 tytul = h3.get_text(" ", strip=True) if h3 else a.get_text(" ", strip=True)
-                if "/ogloszenie/" in href and re.search(r"/\d{4,}/?", href) and czy_czysta_oferta(tytul):
-                    link = href if href.startswith("http") else f"https://sanok24.pl{href}"
+                tytul = re.sub(r"\s+", " ", tytul).strip()
+
+                if tytul and not tytul.endswith("...") and czy_czysta_oferta(tytul):
+                    pobrane_id_s24.add(ogloszenie_id)
+                    link = href if href.startswith("http") else f"https://sanok24.pl/{href.lstrip('/')}"
+                    czysty_link = wyczysc_link(link)
                     oferty.append({
                         "tytul": tytul[:120],
                         "firma": "",
                         "lokalizacja": "Sanok / okolice",
                         "wynagrodzenie": "Sprawdź w ofercie",
                         "zrodlo": "Sanok24",
-                        "link": wyczysc_link(link)
+                        "link": czysty_link
                     })
+                    print(f"SANOK24 POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["sanok24_err"] = str(e)[:100]
+
 
     # 6. Rzeszowiak.pl
     try:
