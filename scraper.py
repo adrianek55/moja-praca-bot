@@ -566,67 +566,6 @@ def pobierz_wszystko():
         except Exception as e:
             debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
 
-            # 9. OptiJob.pl (Oferty pracy dorywczej - Podkarpackie przez darmowe proxy)
-    try:
-        strona_opti = 1
-        dodane_opti = set()
-        while True:
-            cel_url = f"https://optijob.pl{strona_opti}"
-            proxy_url = f"https://allorigins.win{cel_url}"
-            r = cffi_requests.get(proxy_url, impersonate="chrome", timeout=20)
-            debug[f"optijob_p{strona_opti}"] = r.status_code
-
-            if r.status_code != 200:
-                break
-
-            soup = BeautifulSoup(r.text, "html.parser")
-            znalezione_na_stronie = 0
-
-            for tr in soup.find_all("tr"):
-                komorki = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
-                if len(komorki) < 5:
-                    continue
-
-                oferta_id = komorki[0]
-                if not oferta_id.isdigit() or oferta_id in dodane_opti:
-                    continue
-
-                tytul = komorki[1]
-                termin = komorki[2]
-                dostepnosc = komorki[3]
-                typ = komorki[4]
-
-                if "niedostępne" in dostepnosc.lower() or "zakończone" in dostepnosc.lower():
-                    continue
-
-                dodane_opti.add(oferta_id)
-                znalezione_na_stronie += 1
-
-                lokalizacja = "Podkarpackie"
-                for miasto in ["Sanok", "Brzozów", "Krosno", "Rzeszów", "Jasło", "Lesko", "Ustrzyki"]:
-                    if miasto.lower() in tytul.lower():
-                        lokalizacja = miasto
-                        break
-
-                oferty.append({
-                    "tytul": f"{tytul} ({typ})"[:120],
-                    "firma": "OptiJob (Benefit Solutions)",
-                    "lokalizacja": lokalizacja,
-                    "wynagrodzenie": f"Termin: {termin}",
-                    "zrodlo": "OptiJob.pl",
-                    "link": f"https://optijob.pl1#oferta-{oferta_id}"
-                })
-
-            if znalezione_na_stronie == 0:
-                break
-
-            strona_opti += 1
-
-    except Exception as e:
-        debug["optijob_err"] = str(e)[:100]
-
-
-
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
