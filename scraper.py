@@ -566,23 +566,14 @@ def pobierz_wszystko():
         except Exception as e:
             debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
 
-        # 9. OptiJob.pl (Oferty pracy dorywczej - Podkarpackie)
+            # 9. OptiJob.pl (Oferty pracy dorywczej - Podkarpackie przez darmowe proxy)
     try:
-        sesja_opti = cffi_requests.Session(impersonate="chrome")
-        naglowki_opti = {
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-            "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
-            "Referer": "https://optijob.pl",
-            "Upgrade-Insecure-Requests": "1"
-        }
-        # Najpierw odwiedzamy stronę główną, aby pobrać ciasteczka sesyjne
-        sesja_opti.get("https://optijob.pl", headers=naglowki_opti, timeout=15)
-
         strona_opti = 1
         dodane_opti = set()
         while True:
-            url_opti = f"https://optijob.pl/oferty-pracy/1/9/{strona_opti}"
-            r = sesja_opti.get(url_opti, headers=naglowki_opti, timeout=15)
+            cel_url = f"https://optijob.pl{strona_opti}"
+            proxy_url = f"https://allorigins.win{cel_url}"
+            r = cffi_requests.get(proxy_url, impersonate="chrome", timeout=20)
             debug[f"optijob_p{strona_opti}"] = r.status_code
 
             if r.status_code != 200:
@@ -623,7 +614,7 @@ def pobierz_wszystko():
                     "lokalizacja": lokalizacja,
                     "wynagrodzenie": f"Termin: {termin}",
                     "zrodlo": "OptiJob.pl",
-                    "link": f"https://optijob.pl/oferty-pracy/1/9/1#oferta-{oferta_id}"
+                    "link": f"https://optijob.pl1#oferta-{oferta_id}"
                 })
 
             if znalezione_na_stronie == 0:
@@ -633,6 +624,7 @@ def pobierz_wszystko():
 
     except Exception as e:
         debug["optijob_err"] = str(e)[:100]
+
 
 
 
