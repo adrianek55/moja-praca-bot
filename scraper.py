@@ -229,23 +229,22 @@ def pobierz_wszystko():
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
 
-        # 4. eSanok.pl
+            # 4. eSanok.pl
     try:
-        r = cffi_requests.get("https://esanok.pl", impersonate="chrome", timeout=15)
+        r = cffi_requests.get("https://esanok.pl/ogloszenia/praca", impersonate="chrome", timeout=15)
         debug["esanok"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            dodane_linki_es = set()
+            pobrane_id_es = set()
             
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "").strip()
-                if "/ogloszenie/" not in href or not re.search(r"/\d{4,}/?", href):
+                m = re.search(r"/ogloszenie/(?:[a-z]+/)?(\d{4,})", href)
+                if not m:
                     continue
 
-                link = href if href.startswith("http") else f"https://esanok.pl{href.lstrip('/')}"
-                czysty_link = wyczysc_link(link)
-                
-                if czysty_link in dodane_linki_es:
+                ogloszenie_id = m.group(1)
+                if ogloszenie_id in pobrane_id_es:
                     continue
 
                 h3 = a.find("h3")
@@ -253,7 +252,9 @@ def pobierz_wszystko():
                 tytul = re.sub(r"\s+", " ", tytul).strip()
 
                 if tytul and not tytul.endswith("...") and czy_czysta_oferta(tytul):
-                    dodane_linki_es.add(czysty_link)
+                    pobrane_id_es.add(ogloszenie_id)
+                    link = href if href.startswith("http") else f"https://esanok.pl/{href.lstrip('/')}"
+                    czysty_link = wyczysc_link(link)
                     oferty.append({
                         "tytul": tytul[:120],
                         "firma": "",
@@ -265,6 +266,7 @@ def pobierz_wszystko():
                     print(f"ESANOK POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["esanok_err"] = str(e)[:100]
+
 
     # 5. Sanok24.pl
     try:
