@@ -566,61 +566,73 @@ def pobierz_wszystko():
         except Exception as e:
             debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
 
-# 4. GoWork.pl (Sanok)
-    try:
-        base_gowork = "https://www.gowork.pl"
-        url_gowork = f"{base_gowork}/praca/sanok;l"
-        r = cffi_requests.get(url_gowork, impersonate="chrome", timeout=15)
-        debug["gowork"] = r.status_code
+    # 9. GoWork.pl (Sanok)
+        try:
+            base_gowork = "https://gowork.pl"
+            url_gowork = f"{base_gowork}/praca/sanok;l"
+            
+            # Używamy sesji, aby zapisać ciasteczka anty-botowe ze strony głównej
+            s_gowork = cffi_requests.Session(impersonate="chrome")
+            headers_gw = {
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
+                "Upgrade-Insecure-Requests": "1",
+            }
+            
+            # 1. Krok: wejście na stronę główną (pobranie cookies)
+            s_gowork.get(base_gowork, headers=headers_gw, timeout=15)
+            
+            # 2. Krok: wejście na oferty z ustawionym Refererem
+            headers_gw["Referer"] = f"{base_gowork}/"
+            r = s_gowork.get(url_gowork, headers=headers_gw, timeout=15)
+            debug["gowork"] = r.status_code
+    
+            if r.status_code == 200:
+                soup = BeautifulSoup(r.text, "html.parser")
+                dodane_gowork = set()
+    
+                for h3 in soup.find_all("h3"):
+                    tytul = re.sub(r"\s+", " ", h3.get_text(" ", strip=True)).strip()
+                    
+                    if not tytul or len(tytul) < 5 or "Znajdź pracę" in tytul or "Praca w sąsiednich" in tytul:
+                        continue
+    
+                    a_tag = h3.find_parent("a", href=True) or h3.find("a", href=True)
+                    if not a_tag and h3.parent:
+                        a_tag = h3.parent.find("a", href=True)
+    
+                    if not a_tag:
+                        continue
+    
+                    href = a_tag.get("href", "").strip()
+                    link = href if href.startswith("http") else f"{base_gowork}/{href.lstrip('/')}"
+                    czysty_link = wyczysc_link(link)
+    
+                    if czysty_link in dodane_gowork:
+                        continue
+    
+                    wynagrodzenie = "Sprawdź w ofercie"
+                    karta = h3.parent
+                    if karta:
+                        tekst_karty = karta.get_text(" | ", strip=True)
+                        match_placa = re.search(r"(\d[\d\s,.]*-\s*\d[\d\s,.]*(?:zł|€)/(?:msc|h|dzień)|\d[\d\s,.]*(?:zł|€)/(?:msc|h|dzień))", tekst_karty)
+                        if match_placa:
+                            wynagrodzenie = match_placa.group(1).strip()
+    
+                    if czy_czysta_oferta(tytul):
+                        dodane_gowork.add(czysty_link)
+                        oferty.append({
+                            "tytul": tytul[:120],
+                            "firma": "",
+                            "lokalizacja": "Sanok",
+                            "wynagrodzenie": wynagrodzenie,
+                            "zrodlo": "GoWork.pl",
+                            "link": czysty_link
+                        })
+                        print(f"GOWORK POBRANO: {tytul} -> {czysty_link}", flush=True)
+        except Exception as e:
+            debug["gowork_err"] = str(e)[:100]
 
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            dodane_gowork = set()
-
-            for h3 in soup.find_all("h3"):
-                tytul = re.sub(r"\s+", " ", h3.get_text(" ", strip=True)).strip()
-                
-                # Pomijamy nagłówki sekcji ze stopki strony
-                if not tytul or len(tytul) < 5 or "Znajdź pracę" in tytul or "Praca w sąsiednich" in tytul:
-                    continue
-
-                # Szukamy linku powiązanego z tytułem (rodzic <a>, dziecko <a> lub w kontenerze karty)
-                a_tag = h3.find_parent("a", href=True) or h3.find("a", href=True)
-                if not a_tag and h3.parent:
-                    a_tag = h3.parent.find("a", href=True)
-
-                if not a_tag:
-                    continue
-
-                href = a_tag.get("href", "").strip()
-                link = href if href.startswith("http") else f"{base_gowork}/{href.lstrip('/')}"
-                czysty_link = wyczysc_link(link)
-
-                if czysty_link in dodane_gowork:
-                    continue
-
-                # Próba wyciągnięcia widełek wynagrodzenia z sąsiednich elementów karty
-                wynagrodzenie = "Sprawdź w ofercie"
-                karta = h3.parent
-                if karta:
-                    tekst_karty = karta.get_text(" | ", strip=True)
-                    match_placa = re.search(r"(\d[\d\s,.]*-\s*\d[\d\s,.]*(?:zł|€)/(?:msc|h|dzień)|\d[\d\s,.]*(?:zł|€)/(?:msc|h|dzień))", tekst_karty)
-                    if match_placa:
-                        wynagrodzenie = match_placa.group(1).strip()
-
-                if czy_czysta_oferta(tytul):
-                    dodane_gowork.add(czysty_link)
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok",
-                        "wynagrodzenie": wynagrodzenie,
-                        "zrodlo": "GoWork.pl",
-                        "link": czysty_link
-                    })
-                    print(f"GOWORK POBRANO: {tytul} -> {czysty_link}", flush=True)
-    except Exception as e:
-        debug["gowork_err"] = str(e)[:100]
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
