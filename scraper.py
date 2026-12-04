@@ -89,44 +89,86 @@ def pobierz_wszystko():
     oferty = []
     debug = {}
 
-    # 1. Pracuj.pl (Sanok +20 km)
+    import json # upewnij się, że masz to na górze pliku
+
+# 1. Pracuj.pl (Sanok +20 km)
     try:
-        r = cffi_requests.get("https://pracuj.pl", impersonate="chrome", timeout=15)
+        url_pracuj = "https://www.pracuj.pl/praca/sanok;wp?rd=20"
+        r = cffi_requests.get(url_pracuj, impersonate="chrome", timeout=15)
         debug["pracujpl"] = r.status_code
+        
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            for h2 in soup.find_all("h2"):
-                a = h2.find("a", href=True)
-                if not a:
-                    a = h2.find_parent("a", href=True)
-                if a:
+            pobrane_linki_pracuj = set()
+            
+            # METODA 1: Wyciąganie bezpośrednio z danych Next.js (najpewniejsza + daje firmę i zarobki)
+            next_data = soup.find("script", id="__NEXT_DATA__")
+            if next_data and next_data.string:
+                try:
+                    data = json.loads(next_data.string)
+                    # Szukamy listy ofert w strukturze JSON Pracuj.pl
+                    queries = data.get("props", {}).get("pageProps", {}).get("dehydratedState", {}).get("queries", [])
+                    for q in queries:
+                        offers = q.get("state", {}).get("data", {}).get("groupedOffers", [])
+                        for offer in offers:
+                            tytul = offer.get("jobTitle", "").strip()
+                            firma = offer.get("companyName", "").strip()
+                            wynagrodzenie = offer.get("salaryDisplayText") or "Sprawdź w ofercie"
+                            
+                            # Oferta może mieć kilka lokalizacji/linków
+                            sub_offers = offer.get("offers", [])
+                            if sub_offers:
+                                link = sub_offers[0].get("offerAbsoluteUri", "")
+                                miasto = sub_offers[0].get("displayWorkplace", "Sanok (+20 km)")
+                            else:
+                                link = offer.get("offerAbsoluteUri", "")
+                                miasto = "Sanok (+20 km)"
+
+                            if tytul and link and link not in pobrane_linki_pracuj:
+                                czysty_link = wyczysc_link(link)
+                                pobrane_linki_pracuj.add(link)
+                                oferty.append({
+                                    "tytul": tytul[:120],
+                                    "firma": firma[:80],
+                                    "lokalizacja": miasto,
+                                    "wynagrodzenie": wynagrodzenie,
+                                    "zrodlo": "Pracuj.pl",
+                                    "link": czysty_link
+                                })
+                                print(f"PRACUJ.PL POBRANO (JSON): {tytul} ({firma}) -> {czysty_link}", flush=True)
+                except Exception as json_err:
+                    debug["pracuj_json_err"] = str(json_err)[:80]
+
+            # METODA 2 (Zapasowa): Parsowanie HTML, jeśli metoda 1 nic nie znalazła
+            if not pobrane_linki_pracuj:
+                for a in soup.find_all("a", href=True):
                     href = a.get("href", "")
-                    tytul = h2.get_text(" ", strip=True)
-                    if ",oferta," in href and len(tytul) > 4:
-                        link = href if href.startswith("http") else f"https://pracuj.pl{href}"
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok (+20 km)",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Pracuj.pl",
-                            "link": wyczysc_link(link)
-                        })
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                tytul = a.get_text(" ", strip=True)
-                if ",oferta," in href and len(tytul) > 5 and tytul.lower() not in ["aplikuj szybko", "zobacz ofertę"]:
-                    link = href if href.startswith("http") else f"https://pracuj.pl{href}"
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok (+20 km)",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Pracuj.pl",
-                        "link": wyczysc_link(link)
-                    })
+                    if ",oferta," not in href:
+                        continue
+                        
+                    # Szukamy tytułu w h2 wewnątrz linku lub w tekście samego linku
+                    h2 = a.find("h2")
+                    tytul = h2.get_text(" ", strip=True) if h2 else a.get_text(" ", strip=True)
+                    tytul = re.sub(r"\s+", " ", tytul).strip()
+
+                    if len(tytul) > 4 and tytul.lower() not in ["aplikuj szybko", "zobacz ofertę", "superoferta"]:
+                        link = href if href.startswith("http") else f"https://www.pracuj.pl{href}"
+                        czysty_link = wyczysc_link(link)
+                        if czysty_link not in pobrane_linki_pracuj:
+                            pobrane_linki_pracuj.add(czysty_link)
+                            oferty.append({
+                                "tytul": tytul[:120],
+                                "firma": "",
+                                "lokalizacja": "Sanok (+20 km)",
+                                "wynagrodzenie": "Sprawdź w ofercie",
+                                "zrodlo": "Pracuj.pl",
+                                "link": czysty_link
+                            })
+                            print(f"PRACUJ.PL POBRANO (HTML): {tytul} -> {czysty_link}", flush=True)
+
     except Exception as e:
         debug["pracujpl_err"] = str(e)[:100]
+
 
                         # 2. Krosno24.pl
     try:
