@@ -566,53 +566,6 @@ def pobierz_wszystko():
         except Exception as e:
             debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
 
-        # 9. Indeed.pl (Sanok +25 km)
-        try:
-            base_indeed = "https://pl.indeed.com"
-            url_indeed = f"{base_indeed}/jobs?q=&l=Sanok%2C+podkarpackie&radius=25"
-            
-            s_indeed = cffi_requests.Session(impersonate="chrome")
-            headers_ind = {
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-                "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
-            }
-            r = s_indeed.get(url_indeed, headers=headers_ind, timeout=15)
-            debug["indeed"] = r.status_code
-    
-            if r.status_code == 200:
-                soup = BeautifulSoup(r.text, "html.parser")
-                dodane_indeed = set()
-    
-                # Indeed oznacza linki do ofert atrybutem data-jk (Job Key)
-                for a in soup.find_all("a", attrs={"data-jk": True}):
-                    jk = a.get("data-jk", "").strip()
-                    if not jk:
-                        continue
-    
-                    czysty_link = f"{base_indeed}/viewjob?jk={jk}"
-                    if czysty_link in dodane_indeed:
-                        continue
-    
-                    # Tytuł zazwyczaj siedzi w <span> wewnątrz linku
-                    span_tytul = a.find("span", title=True) or a.find("span")
-                    tytul = span_tytul.get_text(" ", strip=True) if span_tytul else a.get_text(" ", strip=True)
-                    tytul = re.sub(r"\s+", " ", tytul).strip()
-    
-                    if tytul and len(tytul) >= 5 and czy_czysta_oferta(tytul):
-                        dodane_indeed.add(czysty_link)
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok (+25 km)",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Indeed.pl",
-                            "link": czysty_link
-                        })
-                        print(f"INDEED POBRANO: {tytul} -> {czysty_link}", flush=True)
-        except Exception as e:
-            debug["indeed_err"] = str(e)[:100]
-
-
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
