@@ -245,7 +245,8 @@ def pobierz_wszystko():
 
     # 3. Lento.pl (Sanok +15 km - tylko lokalne oferty, bez promowanych z całej Polski)
     try:
-        url_lento = "https://lento.pl"
+        base_lento = "https://" + "sanok.lento.pl"
+        url_lento = base_lento + "/praca/dam-prace.html?radius=15"
         r = cffi_requests.get(url_lento, impersonate="chrome", timeout=15)
         debug["lento"] = r.status_code
 
@@ -262,7 +263,7 @@ def pobierz_wszystko():
                 if not re.search(r",\d+\.html", href):
                     continue
 
-                link = href if href.startswith("http") else f"https://lento.pl{href.lstrip('/')}"
+                link = href if href.startswith("http") else f"{base_lento}/{href.lstrip('/')}"
                 czysty_link = wyczysc_link(link)
 
                 if not any(miasto in czysty_link.lower() for miasto in lokalne_subdomeny):
@@ -288,6 +289,7 @@ def pobierz_wszystko():
                     print(f"LENTO POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
+
 
 
 
