@@ -19,17 +19,20 @@
     .refresh-btn:active { background: rgba(255,255,255,0.35); }
     .controls { display: flex; gap: 8px; flex-wrap: wrap; }
     input, select { padding: 10px; border-radius: 8px; border: none; font-size: 14px; flex: 1; min-width: 140px; }
-    .action-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-    .filter-btn { background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35); color: white; padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; flex: 1; text-align: center; }
+    .action-bar { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .filter-btn { background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35); color: white; padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; flex: 1; text-align: center; white-space: nowrap; }
     .filter-btn.active { background: #f59e0b; color: #ffffff; border-color: #f59e0b; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
-    .read-btn { background: #10b981; border: none; color: white; padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; flex: 1; text-align: center; }
+    .read-btn { background: #10b981; border: none; color: white; padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; flex: 1; text-align: center; white-space: nowrap; }
     .read-btn:active { background: #059669; }
     .container { padding: 12px; max-width: 700px; margin: 0 auto; }
     .card { background: white; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); display: block; text-decoration: none; color: inherit; border-left: 4px solid #2563eb; }
     .card.is-new { border-left: 4px solid #10b981; background: #f0fdf4; }
-    .badge-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+    .card.is-fav { border-left: 4px solid #f59e0b; }
+    .badge-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
     .badge { display: inline-block; background: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
     .badge-new { display: inline-block; background: #10b981; color: white; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: 0.4px; }
+    .fav-btn { margin-left: auto; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 2px 8px; font-size: 18px; line-height: 1.2; cursor: pointer; color: #94a3b8; }
+    .fav-btn.saved { background: #fef3c7; border-color: #f59e0b; color: #f59e0b; }
     .title { font-size: 16px; font-weight: 700; margin: 4px 0; color: #0f172a; }
     .meta { font-size: 13px; color: #475569; margin: 4px 0; }
     .salary { font-size: 14px; font-weight: 600; color: #059669; margin-top: 6px; }
@@ -68,7 +71,8 @@
     </div>
     <div class="action-bar">
       <button class="filter-btn" id="btnDzisiaj" onclick="przelaczDzisiaj()">📅 Tylko z dzisiaj</button>
-      <button class="read-btn" onclick="oznaczWszystkiePrzeczytane()">✓ Oznacz jako przeczytane</button>
+      <button class="filter-btn" id="btnZapisane" onclick="przelaczZapisane()">★ Zapisane (0)</button>
+      <button class="read-btn" onclick="oznaczWszystkiePrzeczytane()">✓ Przeczytane</button>
     </div>
   </header>
   <div class="container" id="lista">
@@ -76,11 +80,12 @@
   </div>
 
   <script>
-    const SUPABASE_URL = "https://gkwchsygxuaqtxavhqzj.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_ws9szlQcE1R5-jdD1vrmWw_dJDOU3cr";
+    const SUPABASE_URL = "zamazalem";
+    const SUPABASE_ANON_KEY = "zamazalem";
 
     let wszystkieOferty = [];
     let tylkoDzisiaj = false;
+    let tylkoZapisane = false;
 
     function pobierzPrzeczytane() {
       try {
@@ -93,6 +98,32 @@
     function zapiszPrzeczytane(zbior) {
       const tablica = Array.from(zbior).slice(-1500);
       localStorage.setItem("przeczytane_oferty", JSON.stringify(tablica));
+    }
+
+    function pobierzUlubione() {
+      try {
+        return new Set(JSON.parse(localStorage.getItem("ulubione_oferty") || "[]"));
+      } catch {
+        return new Set();
+      }
+    }
+
+    function zapiszUlubione(zbior) {
+      const tablica = Array.from(zbior).slice(-500);
+      localStorage.setItem("ulubione_oferty", JSON.stringify(tablica));
+    }
+
+    function przelaczUlubiona(event, link) {
+      event.preventDefault();
+      event.stopPropagation();
+      const ulubione = pobierzUlubione();
+      if (ulubione.has(link)) {
+        ulubione.delete(link);
+      } else {
+        ulubione.add(link);
+      }
+      zapiszUlubione(ulubione);
+      filtruj();
     }
 
     function oznaczJednaPrzeczytana(link) {
@@ -114,6 +145,11 @@
       const btn = document.getElementById("btnDzisiaj");
       btn.classList.toggle("active", tylkoDzisiaj);
       btn.textContent = tylkoDzisiaj ? "✓ Tylko z dzisiaj (WŁ.)" : "📅 Tylko z dzisiaj";
+      filtruj();
+    }
+
+    function przelaczZapisane() {
+      tylkoZapisane = !tylkoZapisane;
       filtruj();
     }
 
@@ -156,31 +192,43 @@
       const wybraneZrodlo = document.getElementById("zrodlo").value;
       const kontener = document.getElementById("lista");
       const przeczytane = pobierzPrzeczytane();
+      const ulubione = pobierzUlubione();
 
       const ileNowych = wszystkieOferty.filter(o => !przeczytane.has(o.link)).length;
       document.getElementById("licznikNowych").textContent = ileNowych > 0 ? `(${ileNowych} nowych)` : "";
 
+      const ileZapisanych = wszystkieOferty.filter(o => ulubione.has(o.link)).length;
+      const btnZapisane = document.getElementById("btnZapisane");
+      btnZapisane.classList.toggle("active", tylkoZapisane);
+      btnZapisane.textContent = tylkoZapisane ? `✓ Zapisane (${ileZapisanych})` : `★ Zapisane (${ileZapisanych})`;
+
       const przefiltrowane = wszystkieOferty.filter(o => {
         const pasujeZrodlo = wybraneZrodlo === "WSZYSTKIE" || o.zrodlo === wybraneZrodlo;
         const pasujeDzisiaj = !tylkoDzisiaj || czyDzisiaj(o.dodano);
+        const pasujeZapisane = !tylkoZapisane || ulubione.has(o.link);
         const tekst = `${o.tytul} ${o.firma || ""} ${o.lokalizacja || ""}`.toLowerCase();
-        return pasujeZrodlo && pasujeDzisiaj && tekst.includes(fraza);
+        return pasujeZrodlo && pasujeDzisiaj && pasujeZapisane && tekst.includes(fraza);
       });
 
       if (przefiltrowane.length === 0) {
-        kontener.innerHTML = '<div class="empty">Połączono z bazą! Brak ofert dla wybranych filtrów.</div>';
+        kontener.innerHTML = '<div class="empty">Brak ofert dla wybranych filtrów.</div>';
         return;
       }
 
       kontener.innerHTML = przefiltrowane.map(o => {
         const jestNowa = !przeczytane.has(o.link);
+        const jestZapisana = ulubione.has(o.link);
         const dataDodania = new Date(o.dodano).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
         const bezpiecznyLink = o.link.replace(/'/g, "\\'");
+        const klasaKarty = jestZapisana ? "is-fav" : (jestNowa ? "is-new" : "");
         return `
-          <a class="card ${jestNowa ? 'is-new' : ''}" href="${o.link}" target="_blank" rel="noopener" onclick="oznaczJednaPrzeczytana('${bezpiecznyLink}')">
+          <a class="card ${klasaKarty}" href="${o.link}" target="_blank" rel="noopener" onclick="oznaczJednaPrzeczytana('${bezpiecznyLink}')">
             <div class="badge-row">
               ${jestNowa ? '<span class="badge-new">NOWE</span>' : ''}
               <span class="badge">${o.zrodlo} • ${dataDodania}</span>
+              <button type="button" class="fav-btn ${jestZapisana ? 'saved' : ''}" onclick="przelaczUlubiona(event, '${bezpiecznyLink}')" title="Zapisz ofertę">
+                ${jestZapisana ? '★' : '☆'}
+              </button>
             </div>
             <div class="title">${o.tytul}</div>
             <div class="meta">${o.firma ? o.firma + " • " : ""}${o.lokalizacja || ""}</div>
