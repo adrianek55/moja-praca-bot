@@ -243,7 +243,7 @@ def pobierz_wszystko():
         debug["krosno24_err"] = str(e)[:100]
 
 
-    # 3. Lento.pl (Sanok +15 km)
+    # 3. Lento.pl (Sanok +15 km - tylko lokalne oferty, bez promowanych z całej Polski)
     try:
         url_lento = "https://lento.pl"
         r = cffi_requests.get(url_lento, impersonate="chrome", timeout=15)
@@ -252,19 +252,27 @@ def pobierz_wszystko():
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
             dodane_lento = set()
+            # Subdomeny miejscowości w promieniu ~15-25 km od Sanoka
+            lokalne_subdomeny = (
+                "sanok.", "zagorz.", "besko.", "zarszyn.", 
+                "bukowsko.", "lesko.", "brzozow.", "rymanow.", "krosno."
+            )
 
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "").strip()
-                # Linki do konkretnych ogłoszeń na Lento mają zawsze przecinek i ID przed .html (np. /kucharz,1234567.html)
                 if not re.search(r",\d+\.html", href):
                     continue
 
                 link = href if href.startswith("http") else f"https://lento.pl{href.lstrip('/')}"
                 czysty_link = wyczysc_link(link)
+
+                # Odrzucamy promowane oferty z Warszawy, Łasku, Lublina itp.
+                if not any(miasto in czysty_link.lower() for miasto in lokalne_subdomeny):
+                    continue
+
                 if czysty_link in dodane_lento:
                     continue
 
-                # Szukamy nagłówka ogłoszenia wewnątrz linku lub w jego kontenerze
                 h = a.find(["h2", "h3", "strong"])
                 tytul = h.get_text(" ", strip=True) if h else a.get_text(" ", strip=True)
                 tytul = re.sub(r"\s+", " ", tytul).strip()
@@ -282,6 +290,7 @@ def pobierz_wszystko():
                     print(f"LENTO POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
+
 
 
 
