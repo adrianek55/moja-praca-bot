@@ -252,7 +252,6 @@ def pobierz_wszystko():
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
             dodane_lento = set()
-            # Subdomeny miejscowości w promieniu ~15-25 km od Sanoka
             lokalne_subdomeny = (
                 "sanok.", "zagorz.", "besko.", "zarszyn.", 
                 "bukowsko.", "lesko.", "brzozow.", "rymanow.", "krosno."
@@ -266,7 +265,6 @@ def pobierz_wszystko():
                 link = href if href.startswith("http") else f"https://lento.pl{href.lstrip('/')}"
                 czysty_link = wyczysc_link(link)
 
-                # Odrzucamy promowane oferty z Warszawy, Łasku, Lublina itp.
                 if not any(miasto in czysty_link.lower() for miasto in lokalne_subdomeny):
                     continue
 
@@ -290,6 +288,7 @@ def pobierz_wszystko():
                     print(f"LENTO POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
+
 
 
 
