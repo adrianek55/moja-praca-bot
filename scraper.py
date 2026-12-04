@@ -429,36 +429,71 @@ def pobierz_wszystko():
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:100]
 
-    # 7. Aplikuj.pl (Sanok i okolice - bez wyjazdów za granicę)
+    # 7. Aplikuj.pl (Sanok +15 km - strony 1-3, tylko lokalne oferty bez promowanych z całej Polski)
     try:
-        url_aplikuj = "https://aplikuj.pl"
-        r = cffi_requests.get(url_aplikuj, impersonate="chrome", timeout=15)
-        debug["aplikuj"] = r.status_code
-        if r.status_code == 200:
+        base_aplikuj = "https://" + "www.aplikuj.pl"
+        dodane_aplikuj = set()
+        lokalne_slowa = ("sanok", "zagórz", "lesko", "brzozów", "krosno", "podkarpackie")
+        wykluczone_lokalizacje = (
+            "holandia", "niemcy", "francja", "dania", "belgia", "austria", "€", "euro",
+            "warszawa", "kraków", "wrocław", "poznań", "gdańsk", "katowice", "łódź",
+            "bielsko-biała", "wałbrzych", "nowy tomyśl", "olsztyn", "białystok", "piła",
+            "lubin", "kłodzko", "swarzędz", "kalisz", "szczecin", "cała polska", "praca regionalna"
+        )
+
+        for strona in range(1, 4):
+            url_aplikuj = f"{base_aplikuj}/praca/sanok?distance=15&page={strona}"
+            r = cffi_requests.get(url_aplikuj, impersonate="chrome", timeout=15)
+            debug[f"aplikuj_p{strona}"] = r.status_code
+
+            if r.status_code != 200:
+                continue
+
             soup = BeautifulSoup(r.text, "html.parser")
             for h3 in soup.find_all("h3"):
-                a = h3.find("a", href=True)
+                a = h3.find("a", href=True) or h3.find_parent("a", href=True)
                 if not a:
-                    a = h3.find_parent("a", href=True)
-                if a:
-                    href = a.get("href", "")
-                    tytul = h3.get_text(" ", strip=True)
-                    kafelek = h3.find_parent(["li", "article", "div"])
-                    tekst_kafelka = kafelek.get_text(" ", strip=True).lower() if kafelek else tytul.lower()
-                    if any(kraj in tekst_kafelka for kraj in ["holandia", "niemcy", "francja", "€", "euro"]):
-                        continue
-                    if "/praca/" in href and len(tytul) > 4 and not any(z in tytul.lower() for z in ZAKAZANE):
-                        link = href if href.startswith("http") else f"https://aplikuj.pl{href}"
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Sanok / Podkarpackie",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Aplikuj.pl",
-                            "link": wyczysc_link(link)
-                        })
+                    kafelek_tmp = h3.find_parent(["li", "article", "div"])
+                    a = kafelek_tmp.find("a", href=re.compile(r"/oferta/|/praca/")) if kafelek_tmp else None
+
+                if not a:
+                    continue
+
+                href = a.get("href", "").strip()
+                if "/oferta/" not in href and "/praca/" not in href:
+                    continue
+
+                tytul = re.sub(r"\s+", " ", h3.get_text(" ", strip=True)).strip()
+                if len(tytul) < 5 or any(z in tytul.lower() for z in ZAKAZANE):
+                    continue
+
+                kafelek = h3.find_parent(["li", "article"]) or h3.find_parent("div")
+                tekst_kafelka = kafelek.get_text(" | ", strip=True).lower() if kafelek else tytul.lower()
+
+                if any(w in tekst_kafelka for w in wykluczone_lokalizacje):
+                    continue
+                if not any(lok in tekst_kafelka for lok in lokalne_slowa):
+                    continue
+
+                link = href if href.startswith("http") else f"{base_aplikuj}/{href.lstrip('/')}"
+                czysty_link = wyczysc_link(link)
+
+                if czysty_link in dodane_aplikuj:
+                    continue
+                dodane_aplikuj.add(czysty_link)
+
+                oferty.append({
+                    "tytul": tytul[:120],
+                    "firma": "",
+                    "lokalizacja": "Sanok / Podkarpackie",
+                    "wynagrodzenie": "Sprawdź w ofercie",
+                    "zrodlo": "Aplikuj.pl",
+                    "link": czysty_link
+                })
+                print(f"APLIKUJ [str.{strona}] POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
+
 
     # 8. Brzozowskie.pl (Oferty pracy Sanok - bezpośredni link z filtrami)
     try:
