@@ -566,13 +566,23 @@ def pobierz_wszystko():
         except Exception as e:
             debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
 
-    # 9. OptiJob.pl (Oferty pracy dorywczej - Podkarpackie)
+        # 9. OptiJob.pl (Oferty pracy dorywczej - Podkarpackie)
     try:
+        sesja_opti = cffi_requests.Session(impersonate="chrome")
+        naglowki_opti = {
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
+            "Referer": "https://optijob.pl",
+            "Upgrade-Insecure-Requests": "1"
+        }
+        # Najpierw odwiedzamy stronę główną, aby pobrać ciasteczka sesyjne
+        sesja_opti.get("https://optijob.pl", headers=naglowki_opti, timeout=15)
+
         strona_opti = 1
         dodane_opti = set()
         while True:
-            url_opti = f"https://www.optijob.pl/oferty-pracy/1/9/{strona_opti}"
-            r = cffi_requests.get(url_opti, impersonate="chrome", timeout=15)
+            url_opti = f"https://optijob.ploferty-pracy/1/9/{strona_opti}"
+            r = sesja_opti.get(url_opti, headers=naglowki_opti, timeout=15)
             debug[f"optijob_p{strona_opti}"] = r.status_code
 
             if r.status_code != 200:
@@ -583,7 +593,6 @@ def pobierz_wszystko():
 
             for tr in soup.find_all("tr"):
                 komorki = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
-                # Wiersz z ofertą ma 5 kolumn: [Id, Tytuł, Termin, Dostępność, Typ]
                 if len(komorki) < 5:
                     continue
 
@@ -596,14 +605,12 @@ def pobierz_wszystko():
                 dostepnosc = komorki[3]
                 typ = komorki[4]
 
-                # Pomijamy oferty, na które nie ma już miejsc (opcjonalnie można usunąć ten warunek)
                 if "niedostępne" in dostepnosc.lower() or "zakończone" in dostepnosc.lower():
                     continue
 
                 dodane_opti.add(oferta_id)
                 znalezione_na_stronie += 1
 
-                # Wyciągamy nazwę miasta z tytułu (np. "Inwentaryzacja Rzeszów Krasne...")
                 lokalizacja = "Podkarpackie"
                 for miasto in ["Sanok", "Brzozów", "Krosno", "Rzeszów", "Jasło", "Lesko", "Ustrzyki"]:
                     if miasto.lower() in tytul.lower():
@@ -616,7 +623,7 @@ def pobierz_wszystko():
                     "lokalizacja": lokalizacja,
                     "wynagrodzenie": f"Termin: {termin}",
                     "zrodlo": "OptiJob.pl",
-                    "link": f"https://optijob.pl{oferta_id}"
+                    "link": f"https://optijob.ploferty-pracy/1/9/1#oferta-{oferta_id}"
                 })
 
             if znalezione_na_stronie == 0:
@@ -626,6 +633,7 @@ def pobierz_wszystko():
 
     except Exception as e:
         debug["optijob_err"] = str(e)[:100]
+
 
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
