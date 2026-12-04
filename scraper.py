@@ -506,7 +506,7 @@ def pobierz_wszystko():
 
 
     # 8. Brzozowskie.pl (Oferty pracy Sanok i Brzozów)
-miasta_brzozowskie = [
+    miasta_brzozowskie = [
     {"nazwa": "Sanok", "id": "119"},
     {"nazwa": "Brzozów", "id": "103"}
 ]
