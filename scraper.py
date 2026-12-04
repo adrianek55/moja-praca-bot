@@ -566,72 +566,52 @@ def pobierz_wszystko():
         except Exception as e:
             debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
 
-    # 9. GoWork.pl (Sanok)
+        # 9. Indeed.pl (Sanok +25 km)
         try:
-            base_gowork = "https://gowork.pl"
-            url_gowork = f"{base_gowork}/praca/sanok;l"
+            base_indeed = "https://pl.indeed.com"
+            url_indeed = f"{base_indeed}/jobs?q=&l=Sanok%2C+podkarpackie&radius=25"
             
-            # Używamy sesji, aby zapisać ciasteczka anty-botowe ze strony głównej
-            s_gowork = cffi_requests.Session(impersonate="chrome")
-            headers_gw = {
+            s_indeed = cffi_requests.Session(impersonate="chrome")
+            headers_ind = {
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
                 "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
-                "Upgrade-Insecure-Requests": "1",
             }
-            
-            # 1. Krok: wejście na stronę główną (pobranie cookies)
-            s_gowork.get(base_gowork, headers=headers_gw, timeout=15)
-            
-            # 2. Krok: wejście na oferty z ustawionym Refererem
-            headers_gw["Referer"] = f"{base_gowork}/"
-            r = s_gowork.get(url_gowork, headers=headers_gw, timeout=15)
-            debug["gowork"] = r.status_code
+            r = s_indeed.get(url_indeed, headers=headers_ind, timeout=15)
+            debug["indeed"] = r.status_code
     
             if r.status_code == 200:
                 soup = BeautifulSoup(r.text, "html.parser")
-                dodane_gowork = set()
+                dodane_indeed = set()
     
-                for h3 in soup.find_all("h3"):
-                    tytul = re.sub(r"\s+", " ", h3.get_text(" ", strip=True)).strip()
-                    
-                    if not tytul or len(tytul) < 5 or "Znajdź pracę" in tytul or "Praca w sąsiednich" in tytul:
+                # Indeed oznacza linki do ofert atrybutem data-jk (Job Key)
+                for a in soup.find_all("a", attrs={"data-jk": True}):
+                    jk = a.get("data-jk", "").strip()
+                    if not jk:
                         continue
     
-                    a_tag = h3.find_parent("a", href=True) or h3.find("a", href=True)
-                    if not a_tag and h3.parent:
-                        a_tag = h3.parent.find("a", href=True)
-    
-                    if not a_tag:
+                    czysty_link = f"{base_indeed}/viewjob?jk={jk}"
+                    if czysty_link in dodane_indeed:
                         continue
     
-                    href = a_tag.get("href", "").strip()
-                    link = href if href.startswith("http") else f"{base_gowork}/{href.lstrip('/')}"
-                    czysty_link = wyczysc_link(link)
+                    # Tytuł zazwyczaj siedzi w <span> wewnątrz linku
+                    span_tytul = a.find("span", title=True) or a.find("span")
+                    tytul = span_tytul.get_text(" ", strip=True) if span_tytul else a.get_text(" ", strip=True)
+                    tytul = re.sub(r"\s+", " ", tytul).strip()
     
-                    if czysty_link in dodane_gowork:
-                        continue
-    
-                    wynagrodzenie = "Sprawdź w ofercie"
-                    karta = h3.parent
-                    if karta:
-                        tekst_karty = karta.get_text(" | ", strip=True)
-                        match_placa = re.search(r"(\d[\d\s,.]*-\s*\d[\d\s,.]*(?:zł|€)/(?:msc|h|dzień)|\d[\d\s,.]*(?:zł|€)/(?:msc|h|dzień))", tekst_karty)
-                        if match_placa:
-                            wynagrodzenie = match_placa.group(1).strip()
-    
-                    if czy_czysta_oferta(tytul):
-                        dodane_gowork.add(czysty_link)
+                    if tytul and len(tytul) >= 5 and czy_czysta_oferta(tytul):
+                        dodane_indeed.add(czysty_link)
                         oferty.append({
                             "tytul": tytul[:120],
                             "firma": "",
-                            "lokalizacja": "Sanok",
-                            "wynagrodzenie": wynagrodzenie,
-                            "zrodlo": "GoWork.pl",
+                            "lokalizacja": "Sanok (+25 km)",
+                            "wynagrodzenie": "Sprawdź w ofercie",
+                            "zrodlo": "Indeed.pl",
                             "link": czysty_link
                         })
-                        print(f"GOWORK POBRANO: {tytul} -> {czysty_link}", flush=True)
+                        print(f"INDEED POBRANO: {tytul} -> {czysty_link}", flush=True)
         except Exception as e:
-            debug["gowork_err"] = str(e)[:100]
+            debug["indeed_err"] = str(e)[:100]
+
 
 
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
