@@ -229,28 +229,43 @@ def pobierz_wszystko():
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
 
-    # 4. eSanok.pl
+        # 4. eSanok.pl
     try:
         r = cffi_requests.get("https://esanok.pl", impersonate="chrome", timeout=15)
         debug["esanok"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
+            dodane_linki_es = set()
+            
             for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
+                href = a.get("href", "").strip()
+                if "/ogloszenie/" not in href or not re.search(r"/\d{4,}/?", href):
+                    continue
+
+                link = href if href.startswith("http") else f"https://esanok.pl{href.lstrip('/')}"
+                czysty_link = wyczysc_link(link)
+                
+                if czysty_link in dodane_linki_es:
+                    continue
+
                 h3 = a.find("h3")
                 tytul = h3.get_text(" ", strip=True) if h3 else a.get_text(" ", strip=True)
-                if "/ogloszenie/" in href and re.search(r"/\d{4,}/?", href) and czy_czysta_oferta(tytul):
-                    link = href if href.startswith("http") else f"https://esanok.pl{href}"
+                tytul = re.sub(r"\s+", " ", tytul).strip()
+
+                if tytul and not tytul.endswith("...") and czy_czysta_oferta(tytul):
+                    dodane_linki_es.add(czysty_link)
                     oferty.append({
                         "tytul": tytul[:120],
                         "firma": "",
                         "lokalizacja": "Sanok / okolice",
                         "wynagrodzenie": "Sprawdź w ofercie",
                         "zrodlo": "eSanok",
-                        "link": wyczysc_link(link)
+                        "link": czysty_link
                     })
+                    print(f"ESANOK POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["esanok_err"] = str(e)[:100]
+
     # 5. Sanok24.pl
     try:
         r = cffi_requests.get("https://sanok24.pl", impersonate="chrome", timeout=15)
