@@ -511,9 +511,9 @@ def pobierz_wszystko():
     {"nazwa": "Brzozów", "id": "103"}
 ]
 
-dodane_brz = set()  # Wspólny zbiór linków, aby uniknąć duplikatów
+    dodane_brz = set()  # Wspólny zbiór linków, aby uniknąć duplikatów
 
-for miasto in miasta_brzozowskie:
+    for miasto in miasta_brzozowskie:
     try:
         strona = 1
         while True:
