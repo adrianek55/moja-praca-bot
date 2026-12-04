@@ -442,7 +442,11 @@ def pobierz_wszystko():
         )
 
         for strona in range(1, 4):
-            url_aplikuj = f"{base_aplikuj}/praca/sanok?distance=15&page={strona}"
+            if strona == 1:
+                url_aplikuj = f"{base_aplikuj}/praca/sanok?distance=15"
+            else:
+                url_aplikuj = f"{base_aplikuj}/praca/sanok/strona-{strona}?distance=15"
+
             r = cffi_requests.get(url_aplikuj, impersonate="chrome", timeout=15)
             debug[f"aplikuj_p{strona}"] = r.status_code
 
@@ -470,6 +474,11 @@ def pobierz_wszystko():
                 kafelek = h3.find_parent(["li", "article"]) or h3.find_parent("div")
                 tekst_kafelka = kafelek.get_text(" | ", strip=True).lower() if kafelek else tytul.lower()
 
+                # Odrzucamy oferty z dopiskiem "(Sanok - XXkm)" gdzie odległość > 25 km
+                m_dist = re.search(r"sanok\s*-\s*(\d+)\s*km", tekst_kafelka)
+                if m_dist and int(m_dist.group(1)) > 25:
+                    continue
+
                 if any(w in tekst_kafelka for w in wykluczone_lokalizacje):
                     continue
                 if not any(lok in tekst_kafelka for lok in lokalne_slowa):
@@ -493,6 +502,7 @@ def pobierz_wszystko():
                 print(f"APLIKUJ [str.{strona}] POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["aplikuj_err"] = str(e)[:100]
+
 
 
     # 8. Brzozowskie.pl (Oferty pracy Sanok - bezpośredni link z filtrami)
