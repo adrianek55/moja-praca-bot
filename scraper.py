@@ -109,7 +109,8 @@ def pobierz_wszystko():
                     # Szukamy listy ofert w strukturze JSON Pracuj.pl
                     queries = data.get("props", {}).get("pageProps", {}).get("dehydratedState", {}).get("queries", [])
                     for q in queries:
-                        offers = q.get("state", {}).get("data", {}).get("groupedOffers", [])
+                        state_data = q.get("state", {}).get("data") if isinstance(q, dict) else None
+offers = state_data.get("groupedOffers", []) if isinstance(state_data, dict) else []
                         for offer in offers:
                             tytul = offer.get("jobTitle", "").strip()
                             firma = offer.get("companyName", "").strip()
@@ -242,39 +243,46 @@ def pobierz_wszystko():
         debug["krosno24_err"] = str(e)[:100]
 
 
-    # 3. Lento.pl (Sanok +15 km - przez r.jina.ai)
+    # 3. Lento.pl (Sanok +15 km)
     try:
-        url_lento = "https://jina.ai"
-        r = cffi_requests.get(url_lento, timeout=25)
+        url_lento = "https://lento.pl"
+        r = cffi_requests.get(url_lento, impersonate="chrome", timeout=15)
         debug["lento"] = r.status_code
 
         if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
             dodane_lento = set()
-            # Łapiemy dowolny link zawierający .html na lento.pl
-            for tytul, link in re.findall(r'(?<!!)\[([^\]]+)\]\((https?://[^)\s]*lento\.pl/[^)\s]+\.html[^)\s]*)\)', r.text):
-                tytul = re.sub(r'\s+', ' ', tytul).strip()
+
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "").strip()
+                # Linki do konkretnych ogłoszeń na Lento mają zawsze przecinek i ID przed .html (np. /kucharz,1234567.html)
+                if not re.search(r",\d+\.html", href):
+                    continue
+
+                link = href if href.startswith("http") else f"https://lento.pl{href.lstrip('/')}"
                 czysty_link = wyczysc_link(link)
-
-                # Pomijamy linki kategorii/nawigacyjne (np. /praca/dam-prace.html) oraz duplikaty
-                if "/praca/" in czysty_link or czysty_link in dodane_lento:
-                    continue
-                if not czy_czysta_oferta(tytul) or len(tytul) < 6:
-                    continue
-                if tytul.lower() in ["dam pracę", "szukam pracy", "praca", "sanok", "pokaż więcej", "zobacz więcej"]:
+                if czysty_link in dodane_lento:
                     continue
 
-                dodane_lento.add(czysty_link)
-                oferty.append({
-                    "tytul": tytul[:120],
-                    "firma": "",
-                    "lokalizacja": "Sanok (+15 km)",
-                    "wynagrodzenie": "Sprawdź w ofercie",
-                    "zrodlo": "Lento.pl",
-                    "link": czysty_link
-                })
-                print(f"LENTO POBRANO: {tytul} -> {czysty_link}", flush=True)
+                # Szukamy nagłówka ogłoszenia wewnątrz linku lub w jego kontenerze
+                h = a.find(["h2", "h3", "strong"])
+                tytul = h.get_text(" ", strip=True) if h else a.get_text(" ", strip=True)
+                tytul = re.sub(r"\s+", " ", tytul).strip()
+
+                if tytul and len(tytul) >= 5 and czy_czysta_oferta(tytul):
+                    dodane_lento.add(czysty_link)
+                    oferty.append({
+                        "tytul": tytul[:120],
+                        "firma": "",
+                        "lokalizacja": "Sanok (+15 km)",
+                        "wynagrodzenie": "Sprawdź w ofercie",
+                        "zrodlo": "Lento.pl",
+                        "link": czysty_link
+                    })
+                    print(f"LENTO POBRANO: {tytul} -> {czysty_link}", flush=True)
     except Exception as e:
         debug["lento_err"] = str(e)[:100]
+
 
 
             # 4. eSanok.pl
