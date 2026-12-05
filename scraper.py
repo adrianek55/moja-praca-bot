@@ -547,6 +547,7 @@ def pobierz_wszystko():
                     
                     dodane_brz.add(link)
                     znalezione_na_stronie += 1
+                    print(f"BRZOZOWSKIE [{miasto['nazwa']}] POBRANO: {tytul[:60]} -> {link}")
                     
                     oferty.append({
                         "tytul": tytul[:120],
