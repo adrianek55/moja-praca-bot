@@ -581,10 +581,15 @@ def pobierz_wszystko():
 
 import threading
 
+blokada_scrapowania = threading.Lock()
+
 def uruchom_w_tle():
-    wynik = pobierz_wszystko()
-    print("=== RAPORT SCRAPOWANIA ===", flush=True)
-    print(json.dumps(wynik, ensure_ascii=False), flush=True)
+    try:
+        wynik = pobierz_wszystko()
+        print("=== RAPORT SCRAPOWANIA ===", flush=True)
+        print(json.dumps(wynik, ensure_ascii=False), flush=True)
+    finally:
+        blokada_scrapowania.release()
 
 @app.route("/")
 def home():
@@ -592,6 +597,9 @@ def home():
 
 @app.route("/scrape")
 def run_scrape():
+    if not blokada_scrapowania.acquire(blocking=False):
+        return "Scrapowanie juz trwa - pomijam", 200
+    
     watek = threading.Thread(target=uruchom_w_tle)
     watek.start()
     return "OK - uruchomiono w tle", 200
