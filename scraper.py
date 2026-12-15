@@ -95,7 +95,7 @@ def pobierz_wszystko():
 # 1. Pracuj.pl (Sanok +20 km)
     try:
         url_pracuj = "https://www.pracuj.pl/praca/sanok;wp?rd=20"
-        r = sesja.get(url_lento, timeout=15)
+        r = sesja.get(url_pracuj, timeout=15)
         debug["pracujpl"] = r.status_code
         
         if r.status_code == 200:
