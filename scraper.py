@@ -95,7 +95,7 @@ def pobierz_wszystko():
 # 1. Pracuj.pl (Sanok +20 km)
     try:
         url_pracuj = "https://www.pracuj.pl/praca/sanok;wp?rd=20"
-        r = cffi_requests.get(url_pracuj, impersonate="chrome", timeout=15)
+        r = sesja.get(url_lento, timeout=15)
         debug["pracujpl"] = r.status_code
         
         if r.status_code == 200:
@@ -248,7 +248,7 @@ def pobierz_wszystko():
     try:
         base_lento = "https://" + "sanok.lento.pl"
         url_lento = base_lento + "/praca/dam-prace.html?radius=15"
-        r = cffi_requests.get(url_lento, impersonate="chrome", timeout=15)
+        r = sesja.get(url_lento, timeout=15)
         debug["lento"] = r.status_code
 
         if r.status_code == 200:
@@ -298,7 +298,7 @@ def pobierz_wszystko():
 
             # 4. eSanok.pl
     try:
-        r = cffi_requests.get("https://esanok.pl/ogloszenia/praca", impersonate="chrome", timeout=15)
+        r = sesja.get(url_lento, timeout=15)
         debug["esanok"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
@@ -337,7 +337,7 @@ def pobierz_wszystko():
 
     # 5. Sanok24.pl
     try:
-        r = cffi_requests.get("https://sanok24.pl/ogloszenia/praca/", impersonate="chrome", timeout=15)
+        r = sesja.get(url_lento, timeout=15)
         debug["sanok24"] = r.status_code
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
@@ -448,7 +448,7 @@ def pobierz_wszystko():
             else:
                 url_aplikuj = f"{base_aplikuj}/praca/sanok/strona-{strona}?distance=15"
 
-            r = cffi_requests.get(url_aplikuj, impersonate="chrome", timeout=15)
+            r = sesja.get(url_lento, timeout=15)
             debug[f"aplikuj_p{strona}"] = r.status_code
 
             if r.status_code != 200:
@@ -522,7 +522,7 @@ def pobierz_wszystko():
                     f"https://brzozowskie.pl/?post_type=hp_listing&s="
                     f"&_category=23&miejscowosc={miasto['id']}&paged={strona}"
                 )
-                r = cffi_requests.get(url_brz, impersonate="chrome", timeout=15)
+                r = sesja.get(url_lento, timeout=15)
                 debug[f"brzozowskie_{miasto['nazwa']}_p{strona}"] = r.status_code
                 
                 if r.status_code != 200:
@@ -572,6 +572,7 @@ def pobierz_wszystko():
     unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
     lista_unikalnych = list(unikalne)
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
+    sesja.close()
     return {
         "status": "ok",
         "znalezione": len(lista_unikalnych),
