@@ -88,6 +88,7 @@ def zapisz_oferty(lista):
 def pobierz_wszystko():
     oferty = []
     debug = {}
+    sesja = cffi_requests.Session(impersonate="chrome")
 
     import json # upewnij się, że masz to na górze pliku
 
