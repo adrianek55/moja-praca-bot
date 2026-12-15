@@ -580,6 +580,7 @@ def pobierz_wszystko():
     }
 
 import threading
+import gc
 
 blokada_scrapowania = threading.Lock()
 
@@ -588,7 +589,10 @@ def uruchom_w_tle():
         wynik = pobierz_wszystko()
         print("=== RAPORT SCRAPOWANIA ===", flush=True)
         print(json.dumps(wynik, ensure_ascii=False), flush=True)
+    except Exception as e:
+        print(f"=== BLAD KRYTYCZNY SCRAPOWANIA: {e} ===", flush=True)
     finally:
+        gc.collect()
         blokada_scrapowania.release()
 
 @app.route("/")
@@ -599,7 +603,8 @@ def home():
 def run_scrape():
     if not blokada_scrapowania.acquire(blocking=False):
         return "Scrapowanie juz trwa - pomijam", 200
-    
-    watek = threading.Thread(target=uruchom_w_tle)
+
+    watek = threading.Thread(target=uruchom_w_tle, daemon=True)
     watek.start()
     return "OK - uruchomiono w tle", 200
+
