@@ -96,7 +96,9 @@ def pobierz_czesc_1(sesja, oferty, debug):
             if next_data and next_data.string:
                 data = json.loads(next_data.string)
                 for q in data.get("props", {}).get("pageProps", {}).get("dehydratedState", {}).get("queries", []):
-                    offers = (q.get("state", {}).get("data") or {}).get("groupedOffers", []) if isinstance(q, dict) else []
+                    state_data = q.get("state", {}).get("data") if isinstance(q, dict) else None
+                    offers = state_data.get("groupedOffers", []) if isinstance(state_data, dict) else []
+
                     for offer in offers:
                         tytul = offer.get("jobTitle", "").strip()
                         sub = offer.get("offers", [])
