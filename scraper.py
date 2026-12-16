@@ -1,6 +1,8 @@
 import os
 import re
 import json
+import gc
+import threading
 import urllib.request
 import urllib.error
 from curl_cffi import requests as cffi_requests
@@ -44,9 +46,7 @@ SLOWA_PRACY = [
 
 def czy_czysta_oferta(tytul: str) -> bool:
     t = tytul.lower().strip()
-    if len(t) < 6:
-        return False
-    if any(z in t for z in ZAKAZANE):
+    if len(t) < 6 or any(z in t for z in ZAKAZANE):
         return False
     return any(s in t for s in SLOWA_PRACY)
 
@@ -54,8 +54,9 @@ def wyczysc_link(url: str) -> str:
     return re.sub(r"\?.*$", "", url).strip()
 
 def zapisz_oferty(lista):
-    nowe = 0
-    bledy = []
+    if not lista:
+        return 0, []
+    nowe, bledy = 0, []
     headers = {
         "apikey": SUPABASE_KEY,
         "Content-Type": "application/json",
@@ -64,525 +65,235 @@ def zapisz_oferty(lista):
     if SUPABASE_KEY.startswith("eyJ"):
         headers["Authorization"] = f"Bearer {SUPABASE_KEY}"
 
-    for o in lista:
+    for i in range(0, len(lista), 50):
         try:
             req = urllib.request.Request(
                 f"{SUPABASE_URL}/rest/v1/oferty?on_conflict=link",
-                data=json.dumps(o).encode("utf-8"),
+                data=json.dumps(lista[i:i + 50]).encode("utf-8"),
                 headers=headers,
                 method="POST"
             )
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
-                if isinstance(body, list) and len(body) > 0:
-                    nowe += 1
+                if isinstance(body, list):
+                    nowe += len(body)
         except urllib.error.HTTPError as e:
-            tresc = e.read().decode("utf-8", errors="ignore")
-            if len(bledy) < 1:
-                bledy.append(f"HTTP {e.code}: {tresc[:150]}")
+            bledy.append(f"HTTP {e.code}: {e.read().decode('utf-8', errors='ignore')[:120]}")
         except Exception as e:
-            if len(bledy) < 1:
-                bledy.append(str(e)[:150])
+            bledy.append(str(e)[:120])
     return nowe, bledy
+def pobierz_czesc_1(sesja, oferty, debug):
+    p = "https://"
 
-def pobierz_wszystko():
-    oferty = []
-    debug = {}
-    sesja = cffi_requests.Session(impersonate="chrome")
-
-    import json # upewnij się, że masz to na górze pliku
-
-# 1. Pracuj.pl (Sanok +20 km)
+    # 1. Pracuj.pl
     try:
-        url_pracuj = "https://www.pracuj.pl/praca/sanok;wp?rd=20"
-        r = sesja.get(url_pracuj, timeout=15)
+        r = sesja.get(p + "www.pracuj.pl/praca/sanok;wp?rd=20", timeout=15)
         debug["pracujpl"] = r.status_code
-        
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, "html.parser")
-            pobrane_linki_pracuj = set()
-            
-            # METODA 1: Wyciąganie bezpośrednio z danych Next.js (najpewniejsza + daje firmę i zarobki)
+            pobrane = set()
             next_data = soup.find("script", id="__NEXT_DATA__")
             if next_data and next_data.string:
-                try:
-                    data = json.loads(next_data.string)
-                    # Szukamy listy ofert w strukturze JSON Pracuj.pl
-                    queries = data.get("props", {}).get("pageProps", {}).get("dehydratedState", {}).get("queries", [])
-                    for q in queries:
-                        state_data = q.get("state", {}).get("data") if isinstance(q, dict) else None
-                        offers = state_data.get("groupedOffers", []) if isinstance(state_data, dict) else []
-                        for offer in offers:
-                            tytul = offer.get("jobTitle", "").strip()
-                            firma = offer.get("companyName", "").strip()
-                            wynagrodzenie = offer.get("salaryDisplayText") or "Sprawdź w ofercie"
-                            
-                            # Oferta może mieć kilka lokalizacji/linków
-                            sub_offers = offer.get("offers", [])
-                            if sub_offers:
-                                link = sub_offers[0].get("offerAbsoluteUri", "")
-                                miasto = sub_offers[0].get("displayWorkplace", "Sanok (+20 km)")
-                            else:
-                                link = offer.get("offerAbsoluteUri", "")
-                                miasto = "Sanok (+20 km)"
-
-                            if tytul and link and link not in pobrane_linki_pracuj:
-                                czysty_link = wyczysc_link(link)
-                                pobrane_linki_pracuj.add(link)
-                                oferty.append({
-                                    "tytul": tytul[:120],
-                                    "firma": firma[:80],
-                                    "lokalizacja": miasto,
-                                    "wynagrodzenie": wynagrodzenie,
-                                    "zrodlo": "Pracuj.pl",
-                                    "link": czysty_link
-                                })
-                                print(f"PRACUJ.PL POBRANO (JSON): {tytul} ({firma}) -> {czysty_link}", flush=True)
-                except Exception as json_err:
-                    debug["pracuj_json_err"] = str(json_err)[:80]
-
-            # METODA 2 (Zapasowa): Parsowanie HTML, jeśli metoda 1 nic nie znalazła
-            if not pobrane_linki_pracuj:
+                data = json.loads(next_data.string)
+                for q in data.get("props", {}).get("pageProps", {}).get("dehydratedState", {}).get("queries", []):
+                    offers = (q.get("state", {}).get("data") or {}).get("groupedOffers", []) if isinstance(q, dict) else []
+                    for offer in offers:
+                        tytul = offer.get("jobTitle", "").strip()
+                        sub = offer.get("offers", [])
+                        link = sub[0].get("offerAbsoluteUri", "") if sub else offer.get("offerAbsoluteUri", "")
+                        miasto = sub[0].get("displayWorkplace", "Sanok (+20 km)") if sub else "Sanok (+20 km)"
+                        if tytul and link and link not in pobrane:
+                            pobrane.add(link)
+                            oferty.append({
+                                "tytul": tytul[:120], "firma": offer.get("companyName", "")[:80],
+                                "lokalizacja": miasto, "wynagrodzenie": offer.get("salaryDisplayText") or "Sprawdź w ofercie",
+                                "zrodlo": "Pracuj.pl", "link": wyczysc_link(link)
+                            })
+            if not pobrane:
                 for a in soup.find_all("a", href=True):
                     href = a.get("href", "")
                     if ",oferta," not in href:
                         continue
-                        
-                    # Szukamy tytułu w h2 wewnątrz linku lub w tekście samego linku
                     h2 = a.find("h2")
-                    tytul = h2.get_text(" ", strip=True) if h2 else a.get_text(" ", strip=True)
-                    tytul = re.sub(r"\s+", " ", tytul).strip()
-
+                    tytul = re.sub(r"\s+", " ", (h2.get_text(" ", strip=True) if h2 else a.get_text(" ", strip=True))).strip()
                     if len(tytul) > 4 and tytul.lower() not in ["aplikuj szybko", "zobacz ofertę", "superoferta"]:
-                        link = href if href.startswith("http") else f"https://www.pracuj.pl{href}"
-                        czysty_link = wyczysc_link(link)
-                        if czysty_link not in pobrane_linki_pracuj:
-                            pobrane_linki_pracuj.add(czysty_link)
-                            oferty.append({
-                                "tytul": tytul[:120],
-                                "firma": "",
-                                "lokalizacja": "Sanok (+20 km)",
-                                "wynagrodzenie": "Sprawdź w ofercie",
-                                "zrodlo": "Pracuj.pl",
-                                "link": czysty_link
-                            })
-                            print(f"PRACUJ.PL POBRANO (HTML): {tytul} -> {czysty_link}", flush=True)
-
+                        czysty = wyczysc_link(href if href.startswith("http") else f"{p}www.pracuj.pl{href}")
+                        if czysty not in pobrane:
+                            pobrane.add(czysty)
+                            oferty.append({"tytul": tytul[:120], "firma": "", "lokalizacja": "Sanok (+20 km)", "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": "Pracuj.pl", "link": czysty})
     except Exception as e:
-        debug["pracujpl_err"] = str(e)[:100]
+        debug["pracujpl_err"] = str(e)[:80]
 
-
-                        # 2. Krosno24.pl
+    # 2. Krosno24.pl
     try:
-        s = chr(47)
-        domena_k24 = f"https:{s}{s}krosno24.pl"
-        sesja_k24 = cffi_requests.Session(impersonate="chrome")
-        sesja_k24.get(f"{domena_k24}{s}", timeout=15)
-        dodane_linki_k24 = set()
-
-        for nr_strony in range(1, 4):
-            url_k24 = f"{domena_k24}{s}anonse{s}kategoria{s}37?strona={nr_strony}"
-            r = sesja_k24.get(
-                url_k24,
-                headers={"Referer": f"{domena_k24}{s}"},
-                timeout=15
-            )
+        dom_k24 = p + "krosno24.pl"
+        sesja.get(dom_k24 + "/", timeout=15)
+        dodane = set()
+        for strona in range(1, 4):
+            r = sesja.get(f"{dom_k24}/anonse/kategoria/37?strona={strona}", headers={"Referer": dom_k24 + "/"}, timeout=15)
             debug["krosno24"] = r.status_code
             if r.status_code != 200:
                 continue
-
-            soup_k24 = BeautifulSoup(r.text, "html.parser")
-            linie = [l.strip() for l in soup_k24.get_text("\n").split("\n") if l.strip()]
-
+            linie = [l.strip() for l in BeautifulSoup(r.text, "html.parser").get_text("\n").split("\n") if l.strip()]
             for i, linia in enumerate(linie):
                 m_nr = re.search(r"Ogłoszenie nr\s*(\d+)", linia)
                 if not m_nr:
                     continue
-
-                numer_ogl = m_nr.group(1)
-                czysty_link = wyczysc_link(f"{domena_k24}{s}anonse{s}{numer_ogl}")
-                if czysty_link in dodane_linki_k24:
+                czysty = wyczysc_link(f"{dom_k24}/anonse/{m_nr.group(1)}")
+                if czysty in dodane:
                     continue
-
-                start_idx = 0
-                for j in range(i - 1, -1, -1):
-                    if linie[j].startswith("ważne od:") or "wpisz numer strony, do której chcesz przejść" in linie[j]:
-                        start_idx = j + 1
-                        break
-
+                start_idx = next((j + 1 for j in range(i - 1, -1, -1) if linie[j].startswith("ważne od:") or "wpisz numer strony" in linie[j]), 0)
                 blok = linie[start_idx:i]
-                if not blok:
-                    continue
-
-                tytul = ""
-                for element in blok:
-                    if element != "OGŁOSZENIE WYRÓŻNIONE":
-                        tytul = element
+                tytul = next((el for el in blok if el != "OGŁOSZENIE WYRÓŻNIONE"), "")
+                wyn = "Sprawdź w ofercie"
+                for k, el in enumerate(blok):
+                    if el == "Cena:" and k + 1 < len(blok) and blok[k + 1].strip() not in ["0", "1", "123"]:
+                        kw = blok[k + 1].strip()
+                        wyn = f"{kw} zł" if kw.replace(" ", "").isdigit() else kw
                         break
-
-                wynagrodzenie = "Sprawdź w ofercie"
-                for k, element in enumerate(blok):
-                    if element == "Cena:" and k + 1 < len(blok):
-                        kwota = blok[k + 1].strip()
-                        if kwota and kwota not in ["0", "1", "123"]:
-                            wynagrodzenie = f"{kwota} zł" if kwota.replace(" ", "").isdigit() else kwota
-                        break
-
-                if tytul and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
-                    dodane_linki_k24.add(czysty_link)
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Krosno / okolice",
-                        "wynagrodzenie": wynagrodzenie,
-                        "zrodlo": "Krosno24",
-                        "link": czysty_link
-                    })
-                    print(f"KROSNO24 [str.{nr_strony}] POBRANO: {tytul} ({wynagrodzenie}) -> {czysty_link}", flush=True)
-
+                if len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
+                    dodane.add(czysty)
+                    oferty.append({"tytul": tytul[:120], "firma": "", "lokalizacja": "Krosno / okolice", "wynagrodzenie": wyn, "zrodlo": "Krosno24", "link": czysty})
     except Exception as e:
-        debug["krosno24_err"] = str(e)[:100]
+        debug["krosno24_err"] = str(e)[:80]
 
-
-    # 3. Lento.pl (Sanok +15 km - tylko lokalne oferty, bez promowanych z całej Polski)
+    # 3. Lento.pl
     try:
-        base_lento = "https://" + "sanok.lento.pl"
-        url_lento = base_lento + "/praca/dam-prace.html?radius=15"
-        r = sesja.get(url_lento, timeout=15)
+        base_lento = p + "sanok.lento.pl"
+        r = sesja.get(base_lento + "/praca/dam-prace.html?radius=15", timeout=15)
         debug["lento"] = r.status_code
-
         if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            dodane_lento = set()
-            lokalne_subdomeny = (
-                "sanok.", "zagorz.", "besko.", "zarszyn.", 
-                "bukowsko.", "lesko.", "brzozow.", "rymanow.", "krosno."
-            )
-
-            for a in soup.find_all("a", href=True):
+            dodane = set()
+            lok = ("sanok.", "zagorz.", "besko.", "zarszyn.", "bukowsko.", "lesko.", "brzozow.", "rymanow.", "krosno.")
+            for a in BeautifulSoup(r.text, "html.parser").find_all("a", href=True):
                 href = a.get("href", "").strip()
                 if not re.search(r",\d+\.html", href):
                     continue
-
-                link = href if href.startswith("http") else f"{base_lento}/{href.lstrip('/')}"
-                czysty_link = wyczysc_link(link)
-
-                if not any(miasto in czysty_link.lower() for miasto in lokalne_subdomeny):
+                czysty = wyczysc_link(href if href.startswith("http") else f"{base_lento}/{href.lstrip('/')}")
+                if not any(m in czysty.lower() for m in lok) or czysty in dodane:
                     continue
-
-                if czysty_link in dodane_lento:
-                    continue
-
                 h = a.find(["h2", "h3", "strong"])
-                tytul = h.get_text(" ", strip=True) if h else a.get_text(" ", strip=True)
-                tytul = re.sub(r"\s+", " ", tytul).strip()
-
-                if tytul and len(tytul) >= 5 and czy_czysta_oferta(tytul):
-                    dodane_lento.add(czysty_link)
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok (+15 km)",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Lento.pl",
-                        "link": czysty_link
-                    })
-                    print(f"LENTO POBRANO: {tytul} -> {czysty_link}", flush=True)
+                tytul = re.sub(r"\s+", " ", (h.get_text(" ", strip=True) if h else a.get_text(" ", strip=True))).strip()
+                if czy_czysta_oferta(tytul):
+                    dodane.add(czysty)
+                    oferty.append({"tytul": tytul[:120], "firma": "", "lokalizacja": "Sanok (+15 km)", "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": "Lento.pl", "link": czysty})
     except Exception as e:
-        debug["lento_err"] = str(e)[:100]
+        debug["lento_err"] = str(e)[:80]
 
-
-
-
-
-
-            # 4. eSanok.pl
-    try:
-        r = sesja.get(url_lento, timeout=15)
-        debug["esanok"] = r.status_code
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            pobrane_id_es = set()
-            
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                m = re.search(r"/ogloszenie/(?:[a-z]+/)?(\d{4,})", href)
-                if not m:
-                    continue
-
-                ogloszenie_id = m.group(1)
-                if ogloszenie_id in pobrane_id_es:
-                    continue
-
-                h3 = a.find("h3")
-                tytul = h3.get_text(" ", strip=True) if h3 else a.get_text(" ", strip=True)
-                tytul = re.sub(r"\s+", " ", tytul).strip()
-
-                if tytul and not tytul.endswith("...") and czy_czysta_oferta(tytul):
-                    pobrane_id_es.add(ogloszenie_id)
-                    link = href if href.startswith("http") else f"https://esanok.pl/{href.lstrip('/')}"
-                    czysty_link = wyczysc_link(link)
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok / okolice",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "eSanok",
-                        "link": czysty_link
-                    })
-                    print(f"ESANOK POBRANO: {tytul} -> {czysty_link}", flush=True)
-    except Exception as e:
-        debug["esanok_err"] = str(e)[:100]
-
-
-    # 5. Sanok24.pl
-    try:
-        r = sesja.get(url_lento, timeout=15)
-        debug["sanok24"] = r.status_code
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            pobrane_id_s24 = set()
-            
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                m = re.search(r"/ogloszenie/(?:[a-z]+/)?(\d{4,})", href)
-                if not m:
-                    continue
-
-                ogloszenie_id = m.group(1)
-                if ogloszenie_id in pobrane_id_s24:
-                    continue
-
-                h3 = a.find("h3")
-                tytul = h3.get_text(" ", strip=True) if h3 else a.get_text(" ", strip=True)
-                tytul = re.sub(r"\s+", " ", tytul).strip()
-
-                if tytul and not tytul.endswith("...") and czy_czysta_oferta(tytul):
-                    pobrane_id_s24.add(ogloszenie_id)
-                    link = href if href.startswith("http") else f"https://sanok24.pl/{href.lstrip('/')}"
-                    czysty_link = wyczysc_link(link)
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": "Sanok / okolice",
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Sanok24",
-                        "link": czysty_link
-                    })
-                    print(f"SANOK24 POBRANO: {tytul} -> {czysty_link}", flush=True)
-    except Exception as e:
-        debug["sanok24_err"] = str(e)[:100]
-
+    # 4. eSanok.pl i 5. Sanok24.pl
+    for nazwa, domena in [("esanok", p + "esanok.pl"), ("sanok24", p + "sanok24.pl")]:
+        try:
+            r = sesja.get(f"{domena}/ogloszenia/praca", timeout=15)
+            debug[nazwa] = r.status_code
+            if r.status_code == 200:
+                pobrane = set()
+                for a in BeautifulSoup(r.text, "html.parser").find_all("a", href=True):
+                    href = a.get("href", "").strip()
+                    m = re.search(r"/ogloszenie/(?:[a-z]+/)?(\d{4,})", href)
+                    if not m or m.group(1) in pobrane:
+                        continue
+                    h3 = a.find("h3")
+                    tytul = re.sub(r"\s+", " ", (h3.get_text(" ", strip=True) if h3 else a.get_text(" ", strip=True))).strip()
+                    if tytul and not tytul.endswith("...") and czy_czysta_oferta(tytul):
+                        pobrane.add(m.group(1))
+                        czysty = wyczysc_link(href if href.startswith("http") else f"{domena}/{href.lstrip('/')}")
+                        oferty.append({"tytul": tytul[:120], "firma": "", "lokalizacja": "Sanok / okolice", "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": nazwa.capitalize(), "link": czysty})
+        except Exception as e:
+            debug[f"{nazwa}_err"] = str(e)[:80]
+def pobierz_czesc_2(sesja, oferty, debug):
+    p = "https://"
 
     # 6. Rzeszowiak.pl
     try:
-        sesja_rz = cffi_requests.Session(impersonate="chrome")
-        sesja_rz.get("https://www.rzeszowiak.pl/", timeout=15)
-        url_zatrudnie = "https://www.rzeszowiak.pl/Praca-Zatrudnie-3040011151"
-        r = sesja_rz.get(
-            url_zatrudnie,
-            headers={"Referer": "https://www.rzeszowiak.pl/"},
-            timeout=15
-        )
+        dom_rz = p + "www.rzeszowiak.pl"
+        sesja.get(dom_rz + "/", timeout=15)
+        r = sesja.get(dom_rz + "/Praca-Zatrudnie-3040011151", headers={"Referer": dom_rz + "/"}, timeout=15)
         debug["rzeszowiak"] = r.status_code
         if r.status_code == 200:
             r.encoding = "iso-8859-2"
-            if "szukany tekst :" in r.text:
-                tresc_listy = r.text.split("szukany tekst :", 1)[1]
-            else:
-                tresc_listy = r.text
-            tresc_listy = tresc_listy.split("Strona 1 z", 1)[0]
-            soup_lista = BeautifulSoup(tresc_listy, "html.parser")
-
-            dodane_linki = set()
-            for a in soup_lista.find_all("a", href=True):
-                href = a.get("href", "").strip()
-                tekst_linku = a.get_text(" ", strip=True)
-
-                if (
-                    not tekst_linku
-                    or tekst_linku.endswith("...")
-                    or "czytaj" in tekst_linku.lower()
-                    or "rozwiń" in tekst_linku.lower()
-                ):
+            tresc = (r.text.split("szukany tekst :", 1)[1] if "szukany tekst :" in r.text else r.text).split("Strona 1 z", 1)[0]
+            dodane = set()
+            for a in BeautifulSoup(tresc, "html.parser").find_all("a", href=True):
+                href, txt = a.get("href", "").strip(), a.get_text(" ", strip=True)
+                if not txt or txt.endswith("...") or "czytaj" in txt.lower() or "rozwiń" in txt.lower():
                     continue
-
                 if re.search(r"-\d{7,9}(?:\.html)?$", href.lower()) and "praca-zatrudnie" not in href.lower():
-                    link = href if href.startswith("http") else f"https://www.rzeszowiak.pl/{href.lstrip('/')}"
-                    czysty_link = wyczysc_link(link)
-
-                    if czysty_link in dodane_linki:
-                        continue
-
-                    tytul = re.sub(r"^\d+\.\s*", "", tekst_linku).strip()
-
-                    if len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
-                        dodane_linki.add(czysty_link)
-                        oferty.append({
-                            "tytul": tytul[:120],
-                            "firma": "",
-                            "lokalizacja": "Rzeszów / Podkarpacie",
-                            "wynagrodzenie": "Sprawdź w ofercie",
-                            "zrodlo": "Rzeszowiak",
-                            "link": czysty_link
-                        })
-                        print(f"RZESZOWIAK POBRANO: {tytul} -> {czysty_link}", flush=True)
+                    czysty = wyczysc_link(href if href.startswith("http") else f"{dom_rz}/{href.lstrip('/')}")
+                    tytul = re.sub(r"^\d+\.\s*", "", txt).strip()
+                    if czysty not in dodane and len(tytul) > 5 and not any(z in tytul.lower() for z in ZAKAZANE):
+                        dodane.add(czysty)
+                        oferty.append({"tytul": tytul[:120], "firma": "", "lokalizacja": "Rzeszów / Podkarpacie", "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": "Rzeszowiak", "link": czysty})
     except Exception as e:
-        debug["rzeszowiak_err"] = str(e)[:100]
+        debug["rzeszowiak_err"] = str(e)[:80]
 
-    # 7. Aplikuj.pl (Sanok +15 km - strony 1-3, tylko lokalne oferty bez promowanych z całej Polski)
+    # 7. Aplikuj.pl
     try:
-        base_aplikuj = "https://" + "www.aplikuj.pl"
-        dodane_aplikuj = set()
-        lokalne_slowa = ("sanok", "zagórz", "lesko", "brzozów", "krosno", "podkarpackie")
-        wykluczone_lokalizacje = (
-            "holandia", "niemcy", "francja", "dania", "belgia", "austria", "€", "euro",
-            "warszawa", "kraków", "wrocław", "poznań", "gdańsk", "katowice", "łódź",
-            "bielsko-biała", "wałbrzych", "nowy tomyśl", "olsztyn", "białystok", "piła",
-            "lubin", "kłodzko", "swarzędz", "kalisz", "szczecin", "cała polska", "praca regionalna"
-        )
-
+        base_ap = p + "www.aplikuj.pl"
+        dodane = set()
+        lok = ("sanok", "zagórz", "lesko", "brzozów", "krosno", "podkarpackie")
+        wykl = ("holandia", "niemcy", "francja", "dania", "belgia", "austria", "€", "euro", "warszawa", "kraków", "wrocław", "poznań", "gdańsk", "katowice", "łódź", "cała polska")
         for strona in range(1, 4):
-            if strona == 1:
-                url_aplikuj = f"{base_aplikuj}/praca/sanok?distance=15"
-            else:
-                url_aplikuj = f"{base_aplikuj}/praca/sanok/strona-{strona}?distance=15"
-
-            r = sesja.get(url_lento, timeout=15)
+            url = f"{base_ap}/praca/sanok{'/strona-' + str(strona) if strona > 1 else ''}?distance=15"
+            r = sesja.get(url, timeout=15)
             debug[f"aplikuj_p{strona}"] = r.status_code
-
             if r.status_code != 200:
                 continue
-
-            soup = BeautifulSoup(r.text, "html.parser")
-            for h3 in soup.find_all("h3"):
+            for h3 in BeautifulSoup(r.text, "html.parser").find_all("h3"):
                 a = h3.find("a", href=True) or h3.find_parent("a", href=True)
                 if not a:
-                    kafelek_tmp = h3.find_parent(["li", "article", "div"])
-                    a = kafelek_tmp.find("a", href=re.compile(r"/oferta/|/praca/")) if kafelek_tmp else None
-
-                if not a:
+                    kt = h3.find_parent(["li", "article", "div"])
+                    a = kt.find("a", href=re.compile(r"/oferta/|/praca/")) if kt else None
+                if not a or ("/oferta/" not in a.get("href", "") and "/praca/" not in a.get("href", "")):
                     continue
-
-                href = a.get("href", "").strip()
-                if "/oferta/" not in href and "/praca/" not in href:
-                    continue
-
                 tytul = re.sub(r"\s+", " ", h3.get_text(" ", strip=True)).strip()
-                if len(tytul) < 5 or any(z in tytul.lower() for z in ZAKAZANE):
-                    continue
-
                 kafelek = h3.find_parent(["li", "article"]) or h3.find_parent("div")
-                tekst_kafelka = kafelek.get_text(" | ", strip=True).lower() if kafelek else tytul.lower()
-
-                # Odrzucamy oferty z dopiskiem "(Sanok - XXkm)" gdzie odległość > 25 km
-                m_dist = re.search(r"sanok\s*-\s*(\d+)\s*km", tekst_kafelka)
-                if m_dist and int(m_dist.group(1)) > 25:
+                tk = kafelek.get_text(" | ", strip=True).lower() if kafelek else tytul.lower()
+                m_dist = re.search(r"sanok\s*-\s*(\d+)\s*km", tk)
+                if len(tytul) < 5 or any(z in tytul.lower() for z in ZAKAZANE) or (m_dist and int(m_dist.group(1)) > 25) or any(w in tk for w in wykl) or not any(l in tk for l in lok):
                     continue
-
-                if any(w in tekst_kafelka for w in wykluczone_lokalizacje):
-                    continue
-                if not any(lok in tekst_kafelka for lok in lokalne_slowa):
-                    continue
-
-                link = href if href.startswith("http") else f"{base_aplikuj}/{href.lstrip('/')}"
-                czysty_link = wyczysc_link(link)
-
-                if czysty_link in dodane_aplikuj:
-                    continue
-                dodane_aplikuj.add(czysty_link)
-
-                oferty.append({
-                    "tytul": tytul[:120],
-                    "firma": "",
-                    "lokalizacja": "Sanok / Podkarpackie",
-                    "wynagrodzenie": "Sprawdź w ofercie",
-                    "zrodlo": "Aplikuj.pl",
-                    "link": czysty_link
-                })
-                print(f"APLIKUJ [str.{strona}] POBRANO: {tytul} -> {czysty_link}", flush=True)
+                czysty = wyczysc_link(a["href"] if a["href"].startswith("http") else f"{base_ap}/{a['href'].lstrip('/')}")
+                if czysty not in dodane:
+                    dodane.add(czysty)
+                    oferty.append({"tytul": tytul[:120], "firma": "", "lokalizacja": "Sanok / Podkarpackie", "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": "Aplikuj.pl", "link": czysty})
     except Exception as e:
-        debug["aplikuj_err"] = str(e)[:100]
+        debug["aplikuj_err"] = str(e)[:80]
 
-
-
-        # 8. Brzozowskie.pl (Oferty pracy Sanok i Brzozów)
-    miasta_brzozowskie = [
-        {"nazwa": "Sanok", "id": "119"},
-        {"nazwa": "Brzozów", "id": "103"}
-    ]
-
-    dodane_brz = set()  # Wspólny zbiór linków, aby uniknąć duplikatów
-
-    for miasto in miasta_brzozowskie:
+    # 8. Brzozowskie.pl
+    dom_brz = p + "brzozowskie.pl"
+    dodane_brz = set()
+    for nazwa, mid in [("Sanok", "119"), ("Brzozów", "103")]:
         try:
-            strona = 1
-            while True:
-                url_brz = (
-                    f"https://brzozowskie.pl/?post_type=hp_listing&s="
-                    f"&_category=23&miejscowosc={miasto['id']}&paged={strona}"
-                )
-                r = sesja.get(url_lento, timeout=15)
-                debug[f"brzozowskie_{miasto['nazwa']}_p{strona}"] = r.status_code
-                
+            for strona in range(1, 5):
+                r = sesja.get(f"{dom_brz}/?post_type=hp_listing&s=&_category=23&miejscowosc={mid}&paged={strona}", timeout=15)
+                debug[f"brzozowskie_{nazwa}_p{strona}"] = r.status_code
                 if r.status_code != 200:
                     break
-
-                soup = BeautifulSoup(r.text, "html.parser")
-                znalezione_na_stronie = 0
-
-                for a in soup.find_all("a", href=True):
+                znal = 0
+                for a in BeautifulSoup(r.text, "html.parser").find_all("a", href=True):
                     href = a.get("href", "").strip()
                     if "/oferta/" not in href:
                         continue
-                    
-                    link = wyczysc_link(href if href.startswith("http") else f"https://brzozowskie.pl{href}")
-                    if link in dodane_brz:
-                        continue
-                    
-                    naglowek = a.find(["h2", "h3", "h4"])
-                    tytul = naglowek.get_text(" ", strip=True) if naglowek else a.get_text(" ", strip=True)
-                    
-                    if len(tytul) < 5 or "oferty pracy" in tytul.lower():
-                        continue
-                    
-                    dodane_brz.add(link)
-                    znalezione_na_stronie += 1
-                    print(f"BRZOZOWSKIE [{miasto['nazwa']}] POBRANO: {tytul[:60]} -> {link}")
-                    
-                    oferty.append({
-                        "tytul": tytul[:120],
-                        "firma": "",
-                        "lokalizacja": miasto["nazwa"],
-                        "wynagrodzenie": "Sprawdź w ofercie",
-                        "zrodlo": "Brzozowskie.pl",
-                        "link": link
-                    })
-
-                # Jeśli na bieżącej podstronie nie było żadnych nowych ofert, kończymy przeglądanie miasta
-                if znalezione_na_stronie == 0:
+                    link = wyczysc_link(href if href.startswith("http") else f"{dom_brz}{href}")
+                    nag = a.find(["h2", "h3", "h4"])
+                    tytul = (nag.get_text(" ", strip=True) if nag else a.get_text(" ", strip=True)).strip()
+                    if link not in dodane_brz and len(tytul) >= 5 and "oferty pracy" not in tytul.lower():
+                        dodane_brz.add(link)
+                        znal += 1
+                        oferty.append({"tytul": tytul[:120], "firma": "", "lokalizacja": nazwa, "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": "Brzozowskie.pl", "link": link})
+                if znal == 0:
                     break
-                    
-                strona += 1
-
         except Exception as e:
-            debug[f"brzozowskie_{miasto['nazwa']}_err"] = str(e)[:100]
+            debug[f"brzozowskie_{nazwa}_err"] = str(e)[:80]
 
-
-    unikalne = {o.get("link"): o for o in oferty if o.get("link")}.values()
-    lista_unikalnych = list(unikalne)
+def pobierz_wszystko():
+    oferty, debug = [], {}
+    sesja = cffi_requests.Session(impersonate="chrome")
+    pobierz_czesc_1(sesja, oferty, debug)
+    pobierz_czesc_2(sesja, oferty, debug)
+    lista_unikalnych = list({o["link"]: o for o in oferty if o.get("link")}.values())
     nowe, bledy_zapisu = zapisz_oferty(lista_unikalnych)
     sesja.close()
-    return {
-        "status": "ok",
-        "znalezione": len(lista_unikalnych),
-        "nowe": nowe,
-        "portale": debug,
-        "blad": bledy_zapisu
-    }
-
-import threading
-import gc
+    return {"status": "ok", "znalezione": len(lista_unikalnych), "nowe": nowe, "portale": debug, "blad": bledy_zapisu}
 
 blokada_scrapowania = threading.Lock()
 
@@ -605,8 +316,5 @@ def home():
 def run_scrape():
     if not blokada_scrapowania.acquire(blocking=False):
         return "Scrapowanie juz trwa - pomijam", 200
-
-    watek = threading.Thread(target=uruchom_w_tle, daemon=True)
-    watek.start()
+    threading.Thread(target=uruchom_w_tle, daemon=True).start()
     return "OK - uruchomiono w tle", 200
-
