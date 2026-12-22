@@ -228,43 +228,36 @@ def pobierz_czesc_2(sesja, oferty, debug):
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:80]
 
-    # 7. Aplikuj.pl
+        # 7. Aplikuj.pl
         try:
         base_ap = p + "www.aplikuj.pl"
         dodane = set()
         wykl = ("holandia", "niemcy", "francja", "dania", "belgia", "austria", "€", "euro", "warszawa", "kraków", "wrocław", "poznań", "gdańsk", "katowice", "łódź")
-        
         for strona in range(1, 4):
             url = f"{base_ap}/praca/sanok{'/strona-' + str(strona) if strona > 1 else ''}?distance=15"
             r = sesja.get(url, timeout=15)
             debug[f"aplikuj_p{strona}"] = r.status_code
             if r.status_code != 200:
                 continue
-            
             soup = BeautifulSoup(r.text, "html.parser")
             for a in soup.find_all("a", href=re.compile(r"/oferta/\d+/")):
                 href = a.get("href", "")
                 czysty = wyczysc_link(href if href.startswith("http") else f"{base_ap}/{href.lstrip('/')}")
                 if czysty in dodane:
                     continue
-    
-                # Izolujemy pojedynczy kafelek (cofamy się tylko dopóki w kontenerze jest 1 link do oferty)
                 kafelek = a
                 for _ in range(4):
                     if kafelek.parent and len(kafelek.parent.find_all("a", href=re.compile(r"/oferta/\d+/"))) == 1:
                         kafelek = kafelek.parent
                     else:
                         break
-    
                 h3 = kafelek.find("h3") or a
                 tytul = re.sub(r"\s+", " ", h3.get_text(" ", strip=True)).strip()
                 tk = kafelek.get_text(" | ", strip=True).lower()
-    
                 if len(tytul) < 5 or any(z in tytul.lower() for z in ZAKAZANE):
                     continue
                 if any(w in tk for w in wykl):
                     continue
-    
                 dodane.add(czysty)
                 oferty.append({
                     "tytul": tytul[:120],
@@ -274,8 +267,9 @@ def pobierz_czesc_2(sesja, oferty, debug):
                     "zrodlo": "Aplikuj.pl",
                     "link": czysty
                 })
-except Exception as e:
-    debug["aplikuj_err"] = str(e)[:80]
+    except Exception as e:
+        debug["aplikuj_err"] = str(e)[:80]
+
 
 
     # 8. Brzozowskie.pl
