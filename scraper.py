@@ -227,9 +227,9 @@ def pobierz_czesc_2(sesja, oferty, debug):
                         oferty.append({"tytul": tytul[:120], "firma": "", "lokalizacja": "Rzeszów / Podkarpacie", "wynagrodzenie": "Sprawdź w ofercie", "zrodlo": "Rzeszowiak", "link": czysty})
     except Exception as e:
         debug["rzeszowiak_err"] = str(e)[:80]
-
-        # 7. Aplikuj.pl
-        try:
+      
+    # 7. Aplikuj.pl
+    try:
         base_ap = p + "www.aplikuj.pl"
         dodane = set()
         wykl = ("holandia", "niemcy", "francja", "dania", "belgia", "austria", "€", "euro", "warszawa", "kraków", "wrocław", "poznań", "gdańsk", "katowice", "łódź")
